@@ -67,25 +67,43 @@ return new class extends Migration
      */
     public function down(): void
     {
+        // Dicek sebelum mengubah apa pun: DDL MySQL tidak bisa di-rollback, jadi gagal di tengah
+        // akan meninggalkan skema setengah dikembalikan.
+        if (DB::table('referral_links')->whereNull('product_id')->exists()) {
+            throw new RuntimeException('Rollback dibatalkan: masih ada tautan referral umum (product_id kosong). Hapus atau tetapkan produknya dulu.');
+        }
+
+        // MySQL membuang index bawaan foreign key saat index baru di kolom yang sama dibuat di up(),
+        // sehingga index itu hanya bisa dihapus setelah foreign key dilepas, lalu foreign key dipasang ulang.
         Schema::table('commissions', function (Blueprint $table) {
+            $table->dropForeign(['affiliate_id']);
             $table->dropIndex(['affiliate_id']);
             $table->dropColumn('calculated_at');
         });
 
+        Schema::table('commissions', function (Blueprint $table) {
+            $table->foreign('affiliate_id')->references('id')->on('users')->restrictOnDelete();
+        });
+
         Schema::table('orders', function (Blueprint $table) {
-            $table->dropIndex(['affiliate_id']);
             $table->dropForeign(['affiliate_id']);
             $table->dropForeign(['click_event_id']);
+            $table->dropIndex(['affiliate_id']);
             $table->dropColumn(['affiliate_id', 'click_event_id', 'paid_at', 'cancelled_at']);
         });
 
         Schema::table('referral_clicks', function (Blueprint $table) {
+            $table->dropForeign(['referral_link_id']);
+            $table->dropForeign(['affiliate_id']);
+            $table->dropForeign(['product_id']);
             $table->dropIndex(['referral_link_id']);
             $table->dropIndex(['visitor_id']);
             $table->dropIndex(['occurred_at']);
-            $table->dropForeign(['affiliate_id']);
-            $table->dropForeign(['product_id']);
             $table->dropColumn(['affiliate_id', 'product_id', 'visitor_id', 'ip_hash', 'referrer', 'occurred_at']);
+        });
+
+        Schema::table('referral_clicks', function (Blueprint $table) {
+            $table->foreign('referral_link_id')->references('id')->on('referral_links')->cascadeOnDelete();
         });
 
         Schema::disableForeignKeyConstraints();

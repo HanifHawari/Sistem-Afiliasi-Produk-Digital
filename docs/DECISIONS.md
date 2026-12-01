@@ -48,3 +48,12 @@
   - Pembatalan oleh admin wajib menyertakan alasan, ditampilkan di panel inspeksi bersama riwayat status.
 - **Alasan:** PRD §6.5 (state machine, void bukan hapus, catat siapa/kapan/dari/ke).
 - **Catatan terbuka:** bila komisi sudah dicairkan lalu order dibatalkan, saldo afiliator (`balanceFor`) bisa menjadi negatif. Pencairan di luar lingkup PRD; perlu keputusan bisnis.
+
+## 8. Hasil Review Batch 1 (T1–T5)
+- **Diperbaiki:**
+  - Seeder membuat klik contoh tanpa `affiliate_id`/`product_id` (event model dimatikan oleh `WithoutModelEvents`); kini diisi eksplisit dan diuji di `AuditFixesTest`. Tanpa ini rekap per afiliator/produk (T9) pada data contoh akan bernilai 0.
+  - `down()` migrasi T1: di MySQL, index baru pada kolom ber-foreign key (`orders.affiliate_id`, `commissions.affiliate_id`, `referral_clicks.referral_link_id`) menggantikan index bawaan foreign key. Rollback kini melepas foreign key, menghapus index, lalu memasang ulang foreign key lama (aturan hapus tetap sama). Teruji di MySQL 8.4.3.
+  - Panel admin tidak lagi menghitung komisi sebagai potongan untuk order `rejected`/`cancelled`.
+  - Perbandingan ID di `CommissionService` dibuat eksplisit `int`.
+- **Batasan yang diketahui:** rollback migrasi T1 ditolak di awal (sebelum skema diubah) bila sudah ada tautan umum (`product_id` kosong), karena kolom itu dikembalikan menjadi wajib diisi.
+- **Uji MySQL (database terpisah, lalu dihapus):** `migrate:fresh`, `migrate:reset`, rollback 3 langkah + migrate ulang, jalur upgrade dari data lama (IP mentah ter-hash lalu kolomnya dihapus, `affiliate_id`/`paid_at`/`calculated_at` ter-backfill), dan 219 test dijalankan di MySQL: semua lulus.

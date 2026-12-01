@@ -69,7 +69,7 @@
                             @php
                                 $isSelected = $selected?->is($order);
                                 $rate = $order->commission?->rate ?? $order->product->effectiveCommissionRate();
-                                $commissionAmount = $order->referralLink ? ($order->commission?->amount ?? Commission::calculateAmount($order->amount, $rate)) : 0;
+                                $commissionAmount = $order->referralLink && ! in_array($order->status, [OrderStatus::Rejected, OrderStatus::Cancelled], true) ? ($order->commission?->amount ?? Commission::calculateAmount($order->amount, $rate)) : 0;
                                 $selectUrl = route('admin.orders.index', array_filter(['status' => $status, 'q' => $search, 'page' => $orders->currentPage(), 'order' => $order->id]));
                                 $canVerify = in_array($order->status, [OrderStatus::Pending, OrderStatus::WaitingVerification]);
                             @endphp
@@ -128,7 +128,7 @@
                     $canCancel = $selected->status->canTransitionTo(OrderStatus::Cancelled);
                     $lastChange = $selected->statusLogs->first();
                     $rate = $selected->commission?->rate ?? $selected->product->effectiveCommissionRate();
-                    $commissionAmount = $selected->referralLink ? ($selected->commission?->amount ?? Commission::calculateAmount($selected->amount, $rate)) : 0;
+                    $commissionAmount = $selected->referralLink && ! in_array($selected->status, [OrderStatus::Rejected, OrderStatus::Cancelled], true) ? ($selected->commission?->amount ?? Commission::calculateAmount($selected->amount, $rate)) : 0;
                     $proofIsImage = $selected->payment_proof && in_array(strtolower(pathinfo($selected->payment_proof, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'webp', 'gif']);
                 @endphp
                 <section id="inspeksi" class="card scroll-mt-24"

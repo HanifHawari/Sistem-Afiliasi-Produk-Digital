@@ -299,6 +299,8 @@ class OrderStatusTransitionTest extends TestCase
             ->assertSee('Dibatalkan')
             ->assertSee('Riwayat Status')
             ->assertSee('Alasan: Refund')
-            ->assertDontSee('Batalkan Pesanan');
+            ->assertDontSee('Batalkan Pesanan')
+            // Komisi yang sudah batal tidak lagi mengurangi bagian owner.
+            ->assertSeeInOrder(['Bagian owner', rupiah(100000)], false);
     }
 }

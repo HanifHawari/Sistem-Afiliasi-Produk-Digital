@@ -232,6 +232,8 @@ class DatabaseSeeder extends Seeder
         foreach (range(1, $count) as $n) {
             $timestamp = now()->subHours($n * 3);
             $link->clicks()->create([
+                'affiliate_id' => $link->affiliate_id,
+                'product_id' => $link->product_id,
                 'visitor_id' => 'seed-visitor-'.$link->id.'-'.$n,
                 'ip_hash' => $tracker->hashIp('10.0.0.'.$n),
                 'channel' => $channels[$n % count($channels)],

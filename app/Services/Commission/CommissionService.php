@@ -43,10 +43,11 @@ class CommissionService
             $affiliate = $link?->affiliate;
 
             // Afiliator diambil dari tautan; affiliate_id order (bila terisi) harus konsisten dengannya.
+            // ID dibandingkan sebagai int karena driver database bisa mengembalikan string.
             if (! $affiliate || ! $affiliate->isAffiliate() || ! $affiliate->is_active
-                || $affiliate->id === $order->customer_id
-                || ($order->affiliate_id !== null && $order->affiliate_id !== $affiliate->id)
-                || ($link->product_id !== null && $link->product_id !== $order->product_id)
+                || (int) $affiliate->id === (int) $order->customer_id
+                || ($order->affiliate_id !== null && (int) $order->affiliate_id !== (int) $affiliate->id)
+                || ($link->product_id !== null && (int) $link->product_id !== (int) $order->product_id)
                 || ! $order->product) {
                 return null;
             }

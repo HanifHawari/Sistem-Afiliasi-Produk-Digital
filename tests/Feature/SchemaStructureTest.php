@@ -131,6 +131,25 @@ class SchemaStructureTest extends TestCase
         $this->assertNull($product->fresh()->commission_rate);
     }
 
+    public function test_rollback_is_refused_before_any_change_when_general_links_exist(): void
+    {
+        $affiliate = User::factory()->affiliate()->create();
+        ReferralLink::create(['affiliate_id' => $affiliate->id, 'product_id' => null, 'code' => 'UMUM0001']);
+        $migration = require database_path('migrations/2026_11_25_000001_extend_affiliate_data_schema.php');
+
+        try {
+            $migration->down();
+            $this->fail('Rollback seharusnya ditolak selama ada tautan umum.');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('tautan referral umum', $e->getMessage());
+        }
+
+        // Tidak ada kolom yang sempat dihapus.
+        $this->assertTrue(Schema::hasColumns('commissions', ['calculated_at']));
+        $this->assertTrue(Schema::hasColumns('orders', ['affiliate_id', 'click_event_id', 'paid_at', 'cancelled_at']));
+        $this->assertTrue(Schema::hasColumns('referral_clicks', ['affiliate_id', 'visitor_id', 'ip_hash', 'occurred_at']));
+    }
+
     public function test_migration_from_empty_database_and_backfill_preserves_existing_data(): void
     {
         $tempDb = tempnam(sys_get_temp_dir(), 'afp_mig_');
