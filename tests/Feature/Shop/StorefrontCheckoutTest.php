@@ -8,8 +8,10 @@ use App\Enums\PaymentMethod;
 use App\Models\Order;
 use App\Models\PaymentAccount;
 use App\Models\Product;
+use App\Models\ReferralClick;
 use App\Models\ReferralLink;
 use App\Models\User;
+use App\Services\Referral\ReferralTracker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -165,6 +167,182 @@ class StorefrontCheckoutTest extends TestCase
 
         $orderWithInactiveAffiliateRef = Order::sole();
         $this->assertNull($orderWithInactiveAffiliateRef->referral_link_id);
+    }
+
+    /**
+     * Kunjungi tautan referral dan kirim cookie atribusinya pada request berikutnya, seperti browser.
+     */
+    private function visitReferral(string $code): void
+    {
+        $response = $this->get('/r/'.$code)->assertRedirect();
+
+        $cookies = collect($response->headers->getCookies())
+            ->filter(fn ($cookie) => in_array($cookie->getName(), [
+                ReferralTracker::COOKIE_NAME,
+                ReferralTracker::ATTRIBUTION_COOKIE_NAME,
+                ReferralTracker::VISITOR_COOKIE_NAME,
+            ], true))
+            ->mapWithKeys(fn ($cookie) => [$cookie->getName() => $cookie->getValue()])
+            ->all();
+
+        $this->withUnencryptedCookies($cookies);
+    }
+
+    private function checkoutAsCustomer(array $input = []): void
+    {
+        $this->actingAs($this->customer)
+            ->post(route('shop.checkout.store', $this->product), array_merge([
+                'payment_method' => PaymentMethod::Qris->value,
+            ], $input))
+            ->assertSessionHasNoErrors()
+            ->assertRedirect();
+    }
+
+    public function test_order_from_referral_click_stores_affiliate_link_and_click(): void
+    {
+        $this->visitReferral($this->validReferral->code);
+        $click = ReferralClick::sole();
+
+        $this->checkoutAsCustomer();
+
+        $order = Order::sole();
+        $this->assertSame(OrderStatus::Pending, $order->status);
+        $this->assertSame($this->affiliate->id, $order->affiliate_id);
+        $this->assertSame($this->validReferral->id, $order->referral_link_id);
+        $this->assertSame($click->id, $order->click_event_id);
+
+        // Jejak order -> klik -> tautan -> afiliator harus utuh.
+        $this->assertSame($this->affiliate->id, $order->clickEvent->referralLink->affiliate->id);
+        $this->assertSame($this->affiliate->id, $order->affiliate->id);
+    }
+
+    public function test_prefilled_referral_code_on_checkout_form_keeps_origin_click(): void
+    {
+        $this->visitReferral($this->validReferral->code);
+
+        $this->actingAs($this->customer)
+            ->get(route('shop.checkout', $this->product))
+            ->assertOk()
+            ->assertSee('value="'.$this->validReferral->code.'"', false);
+
+        $this->checkoutAsCustomer(['referral_code' => $this->validReferral->code]);
+
+        $order = Order::sole();
+        $this->assertSame($this->affiliate->id, $order->affiliate_id);
+        $this->assertSame(ReferralClick::sole()->id, $order->click_event_id);
+    }
+
+    public function test_expired_attribution_creates_organic_order_and_is_not_prefilled(): void
+    {
+        $this->visitReferral($this->validReferral->code);
+        $this->travel(31)->days();
+
+        $this->actingAs($this->customer)
+            ->get(route('shop.checkout', $this->product))
+            ->assertOk()
+            ->assertDontSee('value="'.$this->validReferral->code.'"', false);
+
+        $this->checkoutAsCustomer();
+
+        $order = Order::sole();
+        $this->assertSame(OrderStatus::Pending, $order->status);
+        $this->assertNull($order->affiliate_id);
+        $this->assertNull($order->referral_link_id);
+        $this->assertNull($order->click_event_id);
+    }
+
+    public function test_attribution_still_valid_just_before_expiry(): void
+    {
+        $this->visitReferral($this->validReferral->code);
+        $this->travel(29)->days();
+
+        $this->checkoutAsCustomer();
+
+        $this->assertSame($this->affiliate->id, Order::sole()->affiliate_id);
+    }
+
+    public function test_order_without_attribution_is_organic_and_pending(): void
+    {
+        $this->checkoutAsCustomer();
+
+        $order = Order::sole();
+        $this->assertSame(OrderStatus::Pending, $order->status);
+        $this->assertNull($order->affiliate_id);
+        $this->assertNull($order->referral_link_id);
+        $this->assertNull($order->click_event_id);
+    }
+
+    public function test_last_click_wins_and_updates_reused_pending_order(): void
+    {
+        $this->visitReferral($this->validReferral->code);
+        $this->checkoutAsCustomer();
+        $this->assertSame($this->affiliate->id, Order::sole()->affiliate_id);
+
+        $secondAffiliate = User::factory()->affiliate()->create();
+        $secondLink = $secondAffiliate->referralLinks()->create([
+            'product_id' => $this->product->id,
+            'code' => 'LATEST01',
+        ]);
+
+        $this->visitReferral($secondLink->code);
+        $secondClick = ReferralClick::where('referral_link_id', $secondLink->id)->sole();
+        $this->checkoutAsCustomer();
+
+        $order = Order::sole();
+        $this->assertSame($secondAffiliate->id, $order->affiliate_id);
+        $this->assertSame($secondLink->id, $order->referral_link_id);
+        $this->assertSame($secondClick->id, $order->click_event_id);
+    }
+
+    public function test_affiliate_or_link_deactivated_after_click_is_not_attributed(): void
+    {
+        $this->visitReferral($this->validReferral->code);
+        $this->affiliate->forceFill(['is_active' => false])->save();
+
+        $this->checkoutAsCustomer();
+        $this->assertNull(Order::sole()->affiliate_id);
+
+        Order::query()->delete();
+        $this->affiliate->forceFill(['is_active' => true])->save();
+        $this->validReferral->update(['is_active' => false]);
+
+        $this->checkoutAsCustomer();
+        $order = Order::sole();
+        $this->assertNull($order->affiliate_id);
+        $this->assertNull($order->click_event_id);
+    }
+
+    public function test_general_referral_link_attributes_order_for_any_product(): void
+    {
+        $generalLink = $this->affiliate->referralLinks()->create([
+            'product_id' => null,
+            'code' => 'GENERAL01',
+        ]);
+
+        $this->visitReferral($generalLink->code);
+        $this->checkoutAsCustomer();
+
+        $order = Order::sole();
+        $this->assertSame($this->affiliate->id, $order->affiliate_id);
+        $this->assertSame($generalLink->id, $order->referral_link_id);
+        $this->assertSame(ReferralClick::sole()->id, $order->click_event_id);
+    }
+
+    public function test_order_affiliate_follows_referral_link_on_every_save(): void
+    {
+        $order = Order::create([
+            'invoice_number' => 'INV-SYNC-1',
+            'customer_id' => $this->customer->id,
+            'product_id' => $this->product->id,
+            'referral_link_id' => $this->validReferral->id,
+            'amount' => 150000,
+            'payment_method' => PaymentMethod::Qris,
+            'status' => OrderStatus::Pending,
+        ]);
+        $this->assertSame($this->affiliate->id, $order->affiliate_id);
+
+        $order->update(['referral_link_id' => null]);
+        $this->assertNull($order->fresh()->affiliate_id);
     }
 
     public function test_array_query_and_input_parameters_do_not_cause_500_error(): void

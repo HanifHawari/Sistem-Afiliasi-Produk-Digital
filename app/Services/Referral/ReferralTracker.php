@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\Cookie;
  *
  * Dipakai oleh:
  * - ReferralController  -> resolveVisitor(), recordClick(), makeCookie(), makeAttributionCookie(), makeVisitorCookie()
- * - Checkout (Arif)     -> resolveForCheckout()
+ * - Checkout (Arif)     -> resolveAttribution(), activeCode()
  */
 class ReferralTracker
 {
@@ -179,24 +179,126 @@ class ReferralTracker
 
     /**
      * Cari referral link yang berlaku untuk order ini.
-     * Urutan: kode yang diketik customer di form checkout, lalu cookie.
-     * Return null jika tidak ada / tidak valid.
+     * Return null jika tidak ada / tidak valid / kedaluwarsa.
      */
     public function resolveForCheckout(Request $request, Product $product): ?ReferralLink
     {
-        $code = $request->input('referral_code');
+        return $this->resolveAttribution($request, $product)['link'];
+    }
 
-        if ($code === null || (is_string($code) && trim($code) === '')) {
-            $code = $request->cookie(self::COOKIE_NAME);
+    /**
+     * Atribusi lengkap untuk order baru.
+     * Urutan sumber: kode yang diketik customer, cookie atribusi, lalu cookie `ref` lama.
+     *
+     * @return array{link: ?ReferralLink, click_event_id: ?int}
+     */
+    public function resolveAttribution(Request $request, Product $product): array
+    {
+        $none = ['link' => null, 'click_event_id' => null];
+        $manual = $request->input('referral_code');
+
+        if ($manual !== null && ! is_string($manual)) {
+            return $none;
         }
 
-        if (! is_string($code) || trim($code) === '' || mb_strlen(trim($code)) > 32) {
+        $manual = is_string($manual) ? trim($manual) : '';
+        $attribution = $this->readAttribution($request);
+
+        if ($manual !== '') {
+            $link = $this->findCheckoutLink($manual, $product, $request);
+
+            // Klik asal hanya ditautkan bila kode yang diketik sama dengan atribusi yang masih berlaku.
+            $clickId = $link && $attribution && ! $attribution['expired'] && $attribution['code'] === $link->code
+                ? $this->clickIdForLink($attribution['click_event_id'], $link)
+                : null;
+
+            return ['link' => $link, 'click_event_id' => $clickId];
+        }
+
+        if ($attribution !== null) {
+            if ($attribution['expired']) {
+                return $none;
+            }
+
+            $link = $this->findCheckoutLink($attribution['code'], $product, $request);
+
+            return [
+                'link' => $link,
+                'click_event_id' => $link ? $this->clickIdForLink($attribution['click_event_id'], $link) : null,
+            ];
+        }
+
+        // Pengunjung sebelum cookie atribusi ada hanya punya cookie `ref`; masa berlakunya dijaga browser.
+        $legacy = $request->cookie(self::COOKIE_NAME);
+
+        return [
+            'link' => is_string($legacy) ? $this->findCheckoutLink(trim($legacy), $product, $request) : null,
+            'click_event_id' => null,
+        ];
+    }
+
+    /**
+     * Kode referral yang masih berlaku untuk mengisi form checkout ('' bila tidak ada atau kedaluwarsa).
+     */
+    public function activeCode(Request $request): string
+    {
+        $attribution = $this->readAttribution($request);
+
+        if ($attribution !== null) {
+            return $attribution['expired'] ? '' : $attribution['code'];
+        }
+
+        $legacy = $request->cookie(self::COOKIE_NAME);
+
+        return is_string($legacy) ? trim($legacy) : '';
+    }
+
+    private function findCheckoutLink(string $code, Product $product, Request $request): ?ReferralLink
+    {
+        if ($code === '' || mb_strlen($code) > 32) {
             return null;
         }
 
-        return $this->eligibleLinks()->where('code', trim($code))
+        return $this->eligibleLinks()->where('code', $code)
             ->where(fn (Builder $q) => $q->where('product_id', $product->id)->orWhereNull('product_id'))
-            ->when($request->user(), fn ($query) => $query->where('affiliate_id', '!=', $request->user()->id))
+            ->when($request->user(), fn (Builder $query, $user) => $query->where('affiliate_id', '!=', $user->id))
             ->first();
+    }
+
+    /**
+     * @return array{code: string, click_event_id: ?int, expired: bool}|null
+     */
+    private function readAttribution(Request $request): ?array
+    {
+        $raw = $request->cookie(self::ATTRIBUTION_COOKIE_NAME);
+
+        if (! is_string($raw) || $raw === '') {
+            return null;
+        }
+
+        $payload = json_decode($raw, true);
+        $code = is_array($payload) ? ($payload['referral_code'] ?? null) : null;
+        $expiresAt = is_array($payload) ? ($payload['expires_at'] ?? null) : null;
+
+        if (! is_string($code) || trim($code) === '' || ! is_int($expiresAt)) {
+            return null;
+        }
+
+        $clickId = $payload['click_event_id'] ?? null;
+
+        return [
+            'code' => trim($code),
+            'click_event_id' => is_int($clickId) ? $clickId : null,
+            'expired' => now()->timestamp > $expiresAt,
+        ];
+    }
+
+    private function clickIdForLink(?int $clickId, ReferralLink $link): ?int
+    {
+        if ($clickId === null) {
+            return null;
+        }
+
+        return $link->clicks()->whereKey($clickId)->exists() ? $clickId : null;
     }
 }

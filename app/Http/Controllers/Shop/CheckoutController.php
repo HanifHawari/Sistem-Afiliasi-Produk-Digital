@@ -9,7 +9,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use App\Models\PaymentAccount;
 use App\Models\Product;
-use App\Models\ReferralLink;
 use App\Models\User;
 use App\Services\Referral\ReferralTracker;
 use Illuminate\Http\RedirectResponse;
@@ -25,7 +24,7 @@ use Illuminate\View\View;
  */
 class CheckoutController extends Controller
 {
-    public function create(Request $request, Product $product): View
+    public function create(Request $request, Product $product, ReferralTracker $tracker): View
     {
         abort_unless($product->is_active, 404);
 
@@ -39,8 +38,8 @@ class CheckoutController extends Controller
             ->latest('id')
             ->first();
 
-        $cookieRef = $request->cookie(ReferralTracker::COOKIE_NAME);
-        $oldRef = old('referral_code', is_string($cookieRef) ? $cookieRef : '');
+        // Kode dari atribusi kedaluwarsa tidak diisikan, karena isian form dikirim ulang sebagai kode manual.
+        $oldRef = old('referral_code', $tracker->activeCode($request));
         $referralCode = is_string($oldRef) ? trim($oldRef) : '';
 
         return view('shop.checkout', compact('product', 'qrisAccount', 'bankAccounts', 'pendingOrder', 'referralCode'));
@@ -77,9 +76,10 @@ class CheckoutController extends Controller
 
         $user = $request->user();
         $method = PaymentMethod::from($data['payment_method']);
-        $referralLink = $this->resolveReferral($request, $product, $user, $tracker);
+        // Tracker sudah menolak tautan/afiliator nonaktif, produk lain, atribusi kedaluwarsa, dan self-referral.
+        ['link' => $referralLink, 'click_event_id' => $clickEventId] = $tracker->resolveAttribution($request, $product);
 
-        $order = DB::transaction(function () use ($user, $product, $method, $data, $referralLink) {
+        $order = DB::transaction(function () use ($user, $product, $method, $data, $referralLink, $clickEventId) {
             // Kunci baris user supaya klik dobel tidak membuat 2 order pending
             User::whereKey($user->id)->lockForUpdate()->first();
 
@@ -106,6 +106,7 @@ class CheckoutController extends Controller
                 $existing->payment_method = $method;
                 $existing->payment_account_id = $account->id;
                 $existing->referral_link_id = $referralLink?->id;
+                $existing->click_event_id = $clickEventId;
                 $existing->save();
 
                 return $existing;
@@ -116,6 +117,7 @@ class CheckoutController extends Controller
                 'customer_id' => $user->id,
                 'product_id' => $product->id,
                 'referral_link_id' => $referralLink?->id,
+                'click_event_id' => $clickEventId,
                 'amount' => $product->price,
                 'payment_method' => $method,
                 'payment_account_id' => $account->id,
@@ -148,40 +150,6 @@ class CheckoutController extends Controller
         }
 
         return $methods;
-    }
-
-    /**
-     * Gunakan ReferralTracker::resolveForCheckout() sesuai kontrak kerangka,
-     * dengan sanitasi input array dan verifikasi afiliator aktif & bukan self-referral.
-     */
-    private function resolveReferral(Request $request, Product $product, User $user, ReferralTracker $tracker): ?ReferralLink
-    {
-        $rawInput = $request->input('referral_code');
-        $cleanCode = is_string($rawInput) ? mb_substr(trim($rawInput), 0, 50) : '';
-
-        // Buat salinan request dengan referral_code bertipe string yang aman
-        $safeRequest = clone $request;
-        $safeRequest->merge(['referral_code' => $cleanCode]);
-
-        $link = $tracker->resolveForCheckout($safeRequest, $product);
-
-        if (! $link) {
-            return null;
-        }
-
-        if ((int) $link->product_id !== (int) $product->id) {
-            return null;
-        }
-
-        if ((int) $link->affiliate_id === (int) $user->id) {
-            return null;
-        }
-
-        if (! $link->affiliate()->where('is_active', true)->exists()) {
-            return null;
-        }
-
-        return $link;
     }
 
     /**

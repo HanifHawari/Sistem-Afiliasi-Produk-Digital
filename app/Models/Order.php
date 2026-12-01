@@ -16,6 +16,19 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 ])]
 class Order extends Model
 {
+    protected static function booted(): void
+    {
+        // affiliate_id diturunkan dari tautan referral agar setiap jalur pembuatan order
+        // (checkout, seeder, test) tetap bisa ditelusuri ke afiliator asalnya.
+        static::saving(function (Order $order): void {
+            if ($order->isDirty('referral_link_id') || ($order->referral_link_id && $order->affiliate_id === null)) {
+                $order->affiliate_id = $order->referral_link_id
+                    ? ReferralLink::whereKey($order->referral_link_id)->value('affiliate_id')
+                    : null;
+            }
+        });
+    }
+
     protected function casts(): array
     {
         return [

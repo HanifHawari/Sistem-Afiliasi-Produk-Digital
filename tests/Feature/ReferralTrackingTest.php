@@ -295,6 +295,68 @@ class ReferralTrackingTest extends TestCase
         $this->assertNull($this->checkout([], 'TESTREF'));
     }
 
+    /**
+     * @return array{link: ?ReferralLink, click_event_id: ?int}
+     */
+    private function attribution(array $payload, array $input = [], ?User $user = null): array
+    {
+        $request = Request::create('/checkout', 'POST', $input, [
+            ReferralTracker::ATTRIBUTION_COOKIE_NAME => json_encode($payload),
+        ]);
+        $request->setUserResolver(fn () => $user ?? $this->customer);
+
+        return app(ReferralTracker::class)->resolveAttribution($request, $this->product);
+    }
+
+    public function test_attribution_cookie_links_click_and_rejects_self_referral(): void
+    {
+        $click = $this->link->clicks()->create(['visitor_id' => 'visitor-12345']);
+        $payload = ['referral_code' => 'TESTREF', 'click_event_id' => $click->id, 'expires_at' => now()->addDay()->timestamp];
+
+        $this->assertSame(['link' => $this->link->id, 'click_event_id' => $click->id], [
+            'link' => $this->attribution($payload)['link']?->id,
+            'click_event_id' => $this->attribution($payload)['click_event_id'],
+        ]);
+
+        $this->assertSame(['link' => null, 'click_event_id' => null], $this->attribution($payload, user: $this->affiliate));
+    }
+
+    public function test_attribution_ignores_expired_foreign_click_and_mismatched_manual_code(): void
+    {
+        $otherLink = User::factory()->affiliate()->create()->referralLinks()->create([
+            'product_id' => $this->product->id, 'code' => 'OTHERREF',
+        ]);
+        $foreignClick = $otherLink->clicks()->create(['visitor_id' => 'visitor-12345']);
+        $ownClick = $this->link->clicks()->create(['visitor_id' => 'visitor-12345']);
+
+        // Klik milik tautan lain tidak boleh ditautkan walau kodenya valid.
+        $result = $this->attribution(['referral_code' => 'TESTREF', 'click_event_id' => $foreignClick->id, 'expires_at' => now()->addDay()->timestamp]);
+        $this->assertSame($this->link->id, $result['link']?->id);
+        $this->assertNull($result['click_event_id']);
+
+        // Atribusi kedaluwarsa tidak menghasilkan apa pun.
+        $this->assertSame(['link' => null, 'click_event_id' => null], $this->attribution(
+            ['referral_code' => 'TESTREF', 'click_event_id' => $ownClick->id, 'expires_at' => now()->subSecond()->timestamp],
+        ));
+
+        // Kode manual berbeda dari atribusi: tautan manual dipakai, klik atribusi tidak ikut.
+        $result = $this->attribution(
+            ['referral_code' => 'TESTREF', 'click_event_id' => $ownClick->id, 'expires_at' => now()->addDay()->timestamp],
+            ['referral_code' => 'OTHERREF'],
+        );
+        $this->assertSame($otherLink->id, $result['link']?->id);
+        $this->assertNull($result['click_event_id']);
+    }
+
+    public function test_malformed_attribution_cookie_is_ignored_without_error(): void
+    {
+        $request = Request::create('/checkout', 'POST', [], [ReferralTracker::ATTRIBUTION_COOKIE_NAME => '{not-json']);
+        $request->setUserResolver(fn () => $this->customer);
+
+        $this->assertSame(['link' => null, 'click_event_id' => null], app(ReferralTracker::class)->resolveAttribution($request, $this->product));
+        $this->assertSame(['link' => null, 'click_event_id' => null], $this->attribution(['referral_code' => ['TESTREF'], 'expires_at' => 'soon']));
+    }
+
     public function test_commission_requires_persisted_paid_status_and_referral(): void
     {
         $service = app(CommissionService::class);
