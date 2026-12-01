@@ -1,4 +1,5 @@
 @use('App\Enums\OrderStatus')
+@use('App\Models\Commission')
 
 @php
     $tabs = [
@@ -66,8 +67,8 @@
                         @forelse ($orders as $order)
                             @php
                                 $isSelected = $selected?->is($order);
-                                $rate = $order->commission?->rate ?? $order->product->commission_rate;
-                                $commissionAmount = $order->referralLink ? ($order->commission?->amount ?? (int) round($order->amount * $rate / 100)) : 0;
+                                $rate = $order->commission?->rate ?? $order->product->effectiveCommissionRate();
+                                $commissionAmount = $order->referralLink ? ($order->commission?->amount ?? Commission::calculateAmount($order->amount, $rate)) : 0;
                                 $selectUrl = route('admin.orders.index', array_filter(['status' => $status, 'q' => $search, 'page' => $orders->currentPage(), 'order' => $order->id]));
                                 $canVerify = in_array($order->status, [OrderStatus::Pending, OrderStatus::WaitingVerification]);
                             @endphp
@@ -123,8 +124,8 @@
             @if ($selected)
                 @php
                     $canVerify = in_array($selected->status, [OrderStatus::Pending, OrderStatus::WaitingVerification]);
-                    $rate = $selected->commission?->rate ?? $selected->product->commission_rate;
-                    $commissionAmount = $selected->referralLink ? ($selected->commission?->amount ?? (int) round($selected->amount * $rate / 100)) : 0;
+                    $rate = $selected->commission?->rate ?? $selected->product->effectiveCommissionRate();
+                    $commissionAmount = $selected->referralLink ? ($selected->commission?->amount ?? Commission::calculateAmount($selected->amount, $rate)) : 0;
                     $proofIsImage = $selected->payment_proof && in_array(strtolower(pathinfo($selected->payment_proof, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'webp', 'gif']);
                 @endphp
                 <section id="inspeksi" class="card scroll-mt-24"

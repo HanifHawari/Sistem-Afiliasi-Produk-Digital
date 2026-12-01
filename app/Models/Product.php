@@ -38,9 +38,16 @@ class Product extends Model
      */
     public function commissionAmount(): int
     {
-        $rate = $this->commission_rate ?? config('affiliate.default_commission_rate', 10);
+        return Commission::calculateAmount((int) $this->price, $this->effectiveCommissionRate());
+    }
 
-        return (int) round($this->price * $rate / 100);
+    /**
+     * Rate komisi produk (persen, 2 desimal); fallback ke rate default global bila produk tidak menetapkan.
+     */
+    public function effectiveCommissionRate(): string
+    {
+        return $this->commission_rate
+            ?? number_format((float) config('affiliate.default_commission_rate', 10), 2, '.', '');
     }
 
     public function promoMaterials(): HasMany

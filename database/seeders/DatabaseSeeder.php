@@ -161,6 +161,7 @@ class DatabaseSeeder extends Seeder
             $order = Order::create([
                 'invoice_number' => 'INV-'.now()->format('Ymd').'-'.str_pad($i + 1, 4, '0', STR_PAD_LEFT),
                 'customer_id' => $customer->id,
+                'affiliate_id' => $link?->affiliate_id,
                 'product_id' => $product->id,
                 'referral_link_id' => $link?->id,
                 'amount' => $product->price,
@@ -260,6 +261,7 @@ class DatabaseSeeder extends Seeder
             $order = Order::create([
                 'invoice_number' => 'INV-'.$paidAt->format('Ymd').'-H'.str_pad($n, 3, '0', STR_PAD_LEFT),
                 'customer_id' => $customer->id,
+                'affiliate_id' => $link?->affiliate_id,
                 'product_id' => $product->id,
                 'referral_link_id' => $link?->id,
                 'amount' => $product->price,

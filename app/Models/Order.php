@@ -18,8 +18,8 @@ class Order extends Model
 {
     protected static function booted(): void
     {
-        // affiliate_id diturunkan dari tautan referral agar setiap jalur pembuatan order
-        // (checkout, seeder, test) tetap bisa ditelusuri ke afiliator asalnya.
+        // affiliate_id diturunkan dari tautan referral agar order tetap bisa ditelusuri ke afiliator asalnya.
+        // Catatan: seeder memakai WithoutModelEvents, jadi di sana affiliate_id diisi eksplisit.
         static::saving(function (Order $order): void {
             if ($order->isDirty('referral_link_id') || ($order->referral_link_id && $order->affiliate_id === null)) {
                 $order->affiliate_id = $order->referral_link_id

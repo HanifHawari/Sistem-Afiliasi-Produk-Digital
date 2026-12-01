@@ -19,8 +19,9 @@ use Illuminate\Support\Facades\DB;
 class CommissionService
 {
     /**
-     * Buat komisi untuk order yang sudah dibayar dan punya referral.
-     * Return null jika order tanpa afiliator.
+     * Buat komisi untuk order berstatus paid (= success di PRD) yang punya afiliator.
+     * Idempoten: satu order maksimal satu komisi (dijaga juga oleh unique commissions.order_id).
+     * Return null jika order tidak memenuhi syarat.
      */
     public function createForOrder(Order $order): ?Commission
     {
@@ -41,25 +42,30 @@ class CommissionService
             $link = $order->referralLink;
             $affiliate = $link?->affiliate;
 
+            // Afiliator diambil dari tautan; affiliate_id order (bila terisi) harus konsisten dengannya.
             if (! $affiliate || ! $affiliate->isAffiliate() || ! $affiliate->is_active
                 || $affiliate->id === $order->customer_id
-                || $link->product_id !== $order->product_id || ! $order->product) {
+                || ($order->affiliate_id !== null && $order->affiliate_id !== $affiliate->id)
+                || ($link->product_id !== null && $link->product_id !== $order->product_id)
+                || ! $order->product) {
                 return null;
             }
 
-            $rate = $order->product->commission_rate;
+            $rate = $order->product->effectiveCommissionRate();
 
-            if ($rate < 0 || $rate > 100 || $order->amount < 0) {
+            if ((float) $rate < 0 || (float) $rate > 100 || $order->amount < 0) {
                 return null;
             }
 
+            // firstOrCreate memakai createOrFirst, sehingga tabrakan unique order_id dianggap "sudah ada".
             return Commission::firstOrCreate(
                 ['order_id' => $order->id],
                 [
                     'affiliate_id' => $affiliate->id,
                     'rate' => $rate,
-                    'amount' => (int) round($order->amount * $rate / 100),
+                    'amount' => Commission::calculateAmount($order->amount, $rate),
                     'status' => CommissionStatus::Approved,
+                    'calculated_at' => now(),
                 ],
             );
         });
