@@ -10,9 +10,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
-    'invoice_number', 'customer_id', 'product_id', 'referral_link_id', 'amount',
-    'payment_method', 'payment_account_id', 'payment_proof', 'status',
-    'verified_by', 'verified_at', 'rejection_note',
+    'invoice_number', 'customer_id', 'affiliate_id', 'product_id', 'referral_link_id',
+    'click_event_id', 'amount', 'payment_method', 'payment_account_id', 'payment_proof',
+    'status', 'verified_by', 'verified_at', 'paid_at', 'cancelled_at', 'rejection_note',
 ])]
 class Order extends Model
 {
@@ -23,6 +23,8 @@ class Order extends Model
             'payment_method' => PaymentMethod::class,
             'status' => OrderStatus::class,
             'verified_at' => 'datetime',
+            'paid_at' => 'datetime',
+            'cancelled_at' => 'datetime',
         ];
     }
 
@@ -36,6 +38,11 @@ class Order extends Model
         return $this->belongsTo(User::class, 'customer_id');
     }
 
+    public function affiliate(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'affiliate_id');
+    }
+
     public function product(): BelongsTo
     {
         return $this->belongsTo(Product::class);
@@ -44,6 +51,11 @@ class Order extends Model
     public function referralLink(): BelongsTo
     {
         return $this->belongsTo(ReferralLink::class);
+    }
+
+    public function clickEvent(): BelongsTo
+    {
+        return $this->belongsTo(ReferralClick::class, 'click_event_id');
     }
 
     public function paymentAccount(): BelongsTo

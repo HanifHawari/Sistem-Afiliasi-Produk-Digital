@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['order_id', 'affiliate_id', 'rate', 'amount', 'status'])]
+#[Fillable(['order_id', 'affiliate_id', 'rate', 'amount', 'status', 'calculated_at'])]
 class Commission extends Model
 {
     protected function casts(): array
@@ -16,6 +16,7 @@ class Commission extends Model
             'rate' => 'decimal:2',
             'amount' => 'integer',
             'status' => CommissionStatus::class,
+            'calculated_at' => 'datetime',
         ];
     }
 

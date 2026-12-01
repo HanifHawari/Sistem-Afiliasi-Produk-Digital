@@ -34,7 +34,9 @@ class Product extends Model
      */
     public function commissionAmount(): int
     {
-        return (int) round($this->price * $this->commission_rate / 100);
+        $rate = $this->commission_rate ?? 10;
+
+        return (int) round($this->price * $rate / 100);
     }
 
     public function promoMaterials(): HasMany
