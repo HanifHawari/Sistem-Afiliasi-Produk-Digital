@@ -21,6 +21,20 @@ class ProfileTest extends TestCase
         $response->assertOk();
     }
 
+    public function test_profile_banner_shows_identity_for_every_role_without_autofocus(): void
+    {
+        foreach (['admin' => 'Admin', 'affiliate' => 'Afiliator', 'customer' => 'Customer'] as $state => $label) {
+            $user = User::factory()->{$state}()->create(['name' => "Pengguna {$label}"]);
+
+            $this->actingAs($user)
+                ->get('/profile')
+                ->assertOk()
+                ->assertSeeInOrder(["Pengguna {$label}", $user->email, $label, 'Bergabung '.$user->created_at->translatedFormat('d M Y')])
+                // Autofocus membuat halaman di HP melompat melewati banner dan memunculkan keyboard.
+                ->assertDontSee('autofocus', false);
+        }
+    }
+
     public function test_profile_information_can_be_updated(): void
     {
         $user = User::factory()->create();

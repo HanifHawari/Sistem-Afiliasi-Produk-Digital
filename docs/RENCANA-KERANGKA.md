@@ -125,6 +125,12 @@ Jadi kode lama tetap jalan, tapi warnanya ikut berubah.
 
 Selain token, boleh langsung memakai warna bawaan Tailwind seperti `bg-blue-600`, `text-slate-500`.
 
+**Kolom biru (Desember 2026):** di dashboard (admin & afiliator), sidebar berlatar gradasi `from-blue-700 to-blue-800` dan blok logo di pojok kiri header `bg-blue-700` selebar sidebar (`w-72`, `2xl:w-80`), sehingga membentuk satu kolom biru. Sisa header tetap putih, area konten tetap terang. Navbar toko tetap putih dengan logo & nama biru. Di atas latar biru:
+- logo memakai `<x-application-logo inverse>`, teks `text-white`, teks sekunder `text-blue-200`;
+- menu aktif `<x-sidebar-link>` berupa pil putih (`bg-white text-blue-700`), menu biasa `text-blue-50/90 hover:bg-white/10`;
+- tombol/kartu transparan memakai `bg-white/10 border-white/20`.
+Halaman profil punya banner identitas biru di atas form.
+
 ### Komponen Blade bersama
 | Komponen | Fungsi |
 |---|---|

@@ -14,17 +14,18 @@
     @include('partials.head', ['title' => $title])
 </head>
 <body class="bg-slate-50 font-sans text-slate-900 antialiased" data-layout="dashboard" x-data="{ sidebarOpen: false }">
-    {{-- Header --}}
-    <header class="fixed inset-x-0 top-0 z-40 h-16 border-b border-slate-200/80 bg-white lg:h-20">
-        <div class="flex h-full items-center justify-between px-4 lg:px-10">
+    {{-- Header: blok merek biru selebar sidebar (menyatu jadi satu kolom biru di desktop), sisanya putih. --}}
+    <header class="fixed inset-x-0 top-0 z-40 flex h-16 lg:h-20">
+        {{-- Logo & nama aplikasi: di header hanya untuk layar lebar; di HP pindah ke menu samping --}}
+        <a href="{{ route('dashboard') }}" class="hidden h-full w-72 shrink-0 items-center gap-3 border-b border-white/10 bg-blue-700 px-5 lg:flex 2xl:w-80 2xl:px-6">
+            @include('partials.brand', ['area' => $area])
+        </a>
+
+        <div class="flex min-w-0 flex-1 items-center justify-between border-b border-slate-200/80 bg-white px-4 lg:px-10">
             <div class="flex min-w-0 items-center gap-2 sm:gap-3">
                 <button type="button" class="-ml-2 rounded-lg p-2 text-slate-600 hover:bg-slate-100 lg:hidden" @click="sidebarOpen = true" aria-label="Buka menu">
                     <span class="material-symbols-outlined">menu</span>
                 </button>
-                {{-- Logo & nama aplikasi: di header hanya untuk layar lebar; di HP pindah ke menu samping --}}
-                <a href="{{ route('dashboard') }}" class="hidden min-w-0 items-center gap-3 lg:flex">
-                    @include('partials.brand', ['area' => $area])
-                </a>
             </div>
 
             <div class="flex shrink-0 items-center gap-2 sm:gap-4">
@@ -63,15 +64,15 @@
 
     {{-- Sidebar --}}
     <aside
-        class="fixed bottom-0 left-0 top-0 z-50 flex w-72 -translate-x-full flex-col border-r border-slate-200/80 bg-white px-4 py-5 transition-transform lg:top-20 lg:z-30 lg:translate-x-0 lg:py-6 2xl:w-80 2xl:px-5"
+        class="fixed bottom-0 left-0 top-0 z-50 flex w-72 -translate-x-full flex-col bg-gradient-to-b from-blue-700 to-blue-800 px-4 py-5 transition-transform lg:top-20 lg:z-30 lg:translate-x-0 lg:py-6 2xl:w-80 2xl:px-5"
         :class="sidebarOpen && '!translate-x-0'"
     >
         {{-- Logo & nama aplikasi di menu samping (HP & tablet) --}}
-        <div class="mb-6 flex items-center justify-between gap-2 border-b border-slate-100 pb-5 lg:hidden">
+        <div class="mb-6 flex items-center justify-between gap-2 border-b border-white/10 pb-5 lg:hidden">
             <a href="{{ route('dashboard') }}" class="flex min-w-0 items-center gap-3">
                 @include('partials.brand', ['area' => $area])
             </a>
-            <button type="button" class="rounded-lg p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700" @click="sidebarOpen = false" aria-label="Tutup menu">
+            <button type="button" class="rounded-lg p-2 text-blue-100 hover:bg-white/10 hover:text-white" @click="sidebarOpen = false" aria-label="Tutup menu">
                 <span class="material-symbols-outlined">close</span>
             </button>
         </div>
