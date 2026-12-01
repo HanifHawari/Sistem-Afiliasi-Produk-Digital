@@ -45,7 +45,7 @@ class ReferralTracker
     public function eligibleLinks(): Builder
     {
         return ReferralLink::query()
-            ->where('is_active', true)
+            ->active()
             ->whereHas('affiliate', fn (Builder $affiliate) => $affiliate
                 ->where('role', UserRole::Affiliate)->where('is_active', true))
             ->where(fn (Builder $q) => $q

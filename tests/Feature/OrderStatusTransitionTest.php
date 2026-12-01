@@ -281,10 +281,14 @@ class OrderStatusTransitionTest extends TestCase
         $this->actingAs($this->customer)
             ->get(route('shop.orders.pay', $cancelled))
             ->assertRedirect(route('shop.orders.show', $cancelled));
+        $cancelled->update(['cancelled_at' => now()]);
         $this->actingAs($this->customer)
             ->get(route('shop.orders.show', $cancelled))
             ->assertOk()
-            ->assertSee('Pesanan Dibatalkan');
+            ->assertSee('Pesanan Dibatalkan')
+            ->assertSee('Waktu Pembatalan')
+            // Badge status batal berwarna merah seperti di panel admin, bukan abu-abu default.
+            ->assertSee('bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]', false);
     }
 
     public function test_admin_page_lists_cancelled_tab_and_status_history(): void

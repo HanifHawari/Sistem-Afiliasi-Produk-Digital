@@ -209,6 +209,13 @@
                     </div>
                 @endif
 
+                @if ($order->cancelled_at)
+                    <div class="flex flex-col gap-0.5 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
+                        <dt class="text-[#64748B]">Waktu Pembatalan</dt>
+                        <dd class="text-[#0F172A] sm:text-right">{{ $order->cancelled_at->translatedFormat('d M Y, H:i') }}</dd>
+                    </div>
+                @endif
+
                 <div class="flex items-center justify-between gap-2 border-t border-[#E2E8F0] pt-3">
                     <dt class="font-label-md text-label-md text-[#0F172A]">Total Nominal</dt>
                     <dd class="tabular font-currency-metric text-currency-metric text-primary">{{ rupiah($order->amount) }}</dd>

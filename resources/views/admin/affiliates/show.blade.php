@@ -104,7 +104,7 @@
                                     </td>
                                     <td class="whitespace-nowrap text-slate-500">{{ $commission->created_at->translatedFormat('d M Y, H:i') }}</td>
                                     <td class="tabular whitespace-nowrap">
-                                        <span class="block font-bold text-emerald-600">{{ rupiah($commission->amount) }}</span>
+                                        <span @class(['block font-bold', 'text-emerald-600' => $commission->status !== \App\Enums\CommissionStatus::Cancelled, 'text-slate-400 line-through' => $commission->status === \App\Enums\CommissionStatus::Cancelled])>{{ rupiah($commission->amount) }}</span>
                                         <span class="block text-[13px] text-slate-400">{{ (float) $commission->rate }}% dari {{ rupiah($commission->order->amount) }}</span>
                                     </td>
                                     <td><x-badge :tone="$commission->status->tone()">{{ $commission->status->label() }}</x-badge></td>

@@ -12,7 +12,7 @@
             'dot' => 'bg-[#D97706]',
             'pulse' => true,
         ],
-        \App\Enums\OrderStatus::Rejected => [
+        \App\Enums\OrderStatus::Rejected, \App\Enums\OrderStatus::Cancelled => [
             'badge' => 'bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]',
             'dot' => 'bg-[#DC2626]',
             'pulse' => false,

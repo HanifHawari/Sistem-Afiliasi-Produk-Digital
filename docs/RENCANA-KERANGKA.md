@@ -44,6 +44,8 @@ Setelah di-merge ke `develop`, semua anggota menjalankan `git merge origin/devel
 
 Semua nominal uang disimpan dalam Rupiah sebagai bilangan bulat (`bigint`), tanpa desimal.
 
+> **Pembaruan Desember 2026 (fitur data T1–T5):** `referral_links` punya `is_active` dan `product_id` boleh kosong (tautan umum); `orders` ditambah `affiliate_id`, `click_event_id`, `paid_at`, `cancelled_at` dan status `cancelled`; `commissions` ditambah `calculated_at`; tabel baru `order_status_logs`. Status order diubah lewat `OrderStatusService`. Rincian dan alasannya ada di `docs/DECISIONS.md` dan `docs/REFERRAL-INTEGRATION.md`.
+
 | Tabel | Kolom penting |
 |---|---|
 | `users` | name, email, password, phone, `role` (admin / affiliate / customer), `is_active` |
@@ -52,7 +54,7 @@ Semua nominal uang disimpan dalam Rupiah sebagai bilangan bulat (`bigint`), tanp
 | `promo_materials` | product_id, title, type (image / video / text), file_path, caption |
 | `payment_accounts` | type (qris / bank), bank_name, account_number, account_holder, qris_image, is_active |
 | `referral_links` | affiliate_id, product_id, `code` (unik) |
-| `referral_clicks` | referral_link_id, ip_address, user_agent, channel (tiktok / instagram / wa / dll.), clicked_at |
+| `referral_clicks` | referral_link_id, affiliate_id, product_id, visitor_id, ip_hash (bukan IP mentah), user_agent, referrer, channel (tiktok / instagram / wa / dll.), clicked_at, occurred_at |
 | `orders` | invoice_number, customer_id, product_id, referral_link_id (nullable), amount, payment_method (qris / bank_transfer), payment_account_id, payment_proof, `status`, verified_by, verified_at, rejection_note |
 | `commissions` | order_id, affiliate_id, rate, amount, `status` (pending / approved / cancelled) |
 | `withdrawals` | affiliate_id, amount, bank_name, account_number, account_holder, `status`, processed_by, processed_at, transfer_proof, note |

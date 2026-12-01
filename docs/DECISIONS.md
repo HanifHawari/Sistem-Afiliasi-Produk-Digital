@@ -57,3 +57,9 @@
   - Perbandingan ID di `CommissionService` dibuat eksplisit `int`.
 - **Batasan yang diketahui:** rollback migrasi T1 ditolak di awal (sebelum skema diubah) bila sudah ada tautan umum (`product_id` kosong), karena kolom itu dikembalikan menjadi wajib diisi.
 - **Uji MySQL (database terpisah, lalu dihapus):** `migrate:fresh`, `migrate:reset`, rollback 3 langkah + migrate ulang, jalur upgrade dari data lama (IP mentah ter-hash lalu kolomnya dihapus, `affiliate_id`/`paid_at`/`calculated_at` ter-backfill), dan 219 test dijalankan di MySQL: semua lulus.
+
+## 9. Review Seluruh Proyek (1 Des 2026)
+- **Pembaruan keamanan dependensi:** `composer audit` menemukan 5 CVE (dilaporkan 25 Nov 2026) pada `symfony/http-kernel`, `symfony/mailer`, dan `symfony/routing`. Diperbarui lewat `composer update "symfony/*"`: 16 paket naik versi patch di seri 7.4 / contracts 3.8, tanpa paket baru. Setelahnya `composer audit` bersih; 219 test lulus di SQLite dan MySQL.
+- **Tampilan:** status `cancelled` di sisi customer kini memakai badge merah (sebelumnya jatuh ke gaya default abu-abu); riwayat komisi di detail afiliator mencoret nominal komisi yang batal; detail pesanan customer menampilkan waktu pembatalan.
+- **Kebersihan kode:** tidak ditemukan kode debug, TODO, kode terkomentari, output Blade tanpa escape, maupun SQL mentah berisi input. `ReferralLink::scopeActive()` yang tidak terpakai kini dipakai `ReferralTracker::eligibleLinks()`.
+- **Dokumentasi tim:** `docs/REFERRAL-INTEGRATION.md` dan `docs/RENCANA-KERANGKA.md` diselaraskan dengan perilaku terbaru (anti-spam 10 menit berbasis visitor, `ip_hash`, `resolveAttribution()`, `OrderStatusService`, rumus komisi integer).
