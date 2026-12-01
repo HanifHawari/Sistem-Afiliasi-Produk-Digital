@@ -15,10 +15,16 @@ class ReferralController extends Controller
     {
         $link = $tracker->eligibleLinks()->where('code', $code)->with('product')->firstOrFail();
 
-        $tracker->recordClick($link, $request);
+        $visitor = $tracker->resolveVisitor($request);
+        $click = $tracker->recordClick($link, $request, $visitor['id'], $visitor['from_cookie']);
 
-        return redirect()
-            ->route('shop.products.show', $link->product)
-            ->withCookie($tracker->makeCookie($link));
+        $target = $link->product
+            ? route('shop.products.show', $link->product)
+            : route('shop.home');
+
+        return redirect($target)
+            ->withCookie($tracker->makeCookie($link))
+            ->withCookie($tracker->makeAttributionCookie($link, $click))
+            ->withCookie($tracker->makeVisitorCookie($visitor['id']));
     }
 }

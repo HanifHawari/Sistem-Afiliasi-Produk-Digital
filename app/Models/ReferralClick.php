@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 #[Fillable([
     'referral_link_id', 'affiliate_id', 'product_id', 'visitor_id',
-    'ip_address', 'ip_hash', 'user_agent', 'referrer', 'channel',
+    'ip_hash', 'user_agent', 'referrer', 'channel',
     'clicked_at', 'occurred_at',
 ])]
 class ReferralClick extends Model

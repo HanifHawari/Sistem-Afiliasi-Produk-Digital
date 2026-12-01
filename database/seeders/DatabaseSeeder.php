@@ -14,6 +14,7 @@ use App\Models\ReferralLink;
 use App\Models\User;
 use App\Services\Commission\CommissionService;
 use App\Services\Media\ProductThumbnail;
+use App\Services\Referral\ReferralTracker;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\File;
@@ -225,12 +226,16 @@ class DatabaseSeeder extends Seeder
     private function seedClicks(ReferralLink $link, int $count): void
     {
         $channels = ['tiktok', 'instagram', 'wa', 'facebook', null];
+        $tracker = app(ReferralTracker::class);
 
         foreach (range(1, $count) as $n) {
+            $timestamp = now()->subHours($n * 3);
             $link->clicks()->create([
-                'ip_address' => '10.0.0.'.$n,
+                'visitor_id' => 'seed-visitor-'.$link->id.'-'.$n,
+                'ip_hash' => $tracker->hashIp('10.0.0.'.$n),
                 'channel' => $channels[$n % count($channels)],
-                'clicked_at' => now()->subHours($n * 3),
+                'clicked_at' => $timestamp,
+                'occurred_at' => $timestamp,
             ]);
         }
     }

@@ -6,14 +6,17 @@ use App\Enums\OrderStatus;
 use App\Enums\PaymentMethod;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ReferralClick;
 use App\Models\ReferralLink;
 use App\Models\User;
 use App\Services\Commission\CommissionService;
+use App\Services\Referral\ReferralLinkService;
 use App\Services\Referral\ReferralStatistics;
 use App\Services\Referral\ReferralTracker;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class ReferralTrackingTest extends TestCase
@@ -62,26 +65,152 @@ class ReferralTrackingTest extends TestCase
     public function test_redirect_records_metadata_and_sets_thirty_day_cookie(): void
     {
         $this->freezeTime();
-        $response = $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.1', 'HTTP_USER_AGENT' => 'Referral Browser'])
-            ->get('/r/TESTREF?utm_source=instagram');
+        $tracker = app(ReferralTracker::class);
+
+        $response = $this->withServerVariables([
+            'REMOTE_ADDR' => '192.0.2.1',
+            'HTTP_USER_AGENT' => 'Referral Browser',
+            'HTTP_REFERER' => 'https://tiktok.com/@creator/video/1',
+        ])->get('/r/TESTREF?utm_source=instagram');
+
         $response->assertRedirect(route('shop.products.show', $this->product))
-            ->assertCookie('ref', 'TESTREF');
-        $this->assertDatabaseHas('referral_clicks', [
-            'referral_link_id' => $this->link->id, 'ip_address' => '192.0.2.1',
-            'user_agent' => 'Referral Browser', 'channel' => 'instagram',
-        ]);
-        $cookie = app(ReferralTracker::class)->makeCookie($this->link);
+            ->assertCookie('ref', 'TESTREF')
+            ->assertCookie(ReferralTracker::ATTRIBUTION_COOKIE_NAME)
+            ->assertCookie(ReferralTracker::VISITOR_COOKIE_NAME);
+
+        $this->assertFalse(Schema::hasColumn('referral_clicks', 'ip_address'));
+
+        $click = ReferralClick::sole();
+        $this->assertSame($this->link->id, $click->referral_link_id);
+        $this->assertSame($this->affiliate->id, $click->affiliate_id);
+        $this->assertSame($this->product->id, $click->product_id);
+        $this->assertNotEmpty($click->visitor_id);
+        $this->assertSame($tracker->hashIp('192.0.2.1'), $click->ip_hash);
+        $this->assertNotSame('192.0.2.1', $click->ip_hash);
+        $this->assertSame('Referral Browser', $click->user_agent);
+        $this->assertSame('https://tiktok.com/@creator/video/1', $click->referrer);
+        $this->assertSame('instagram', $click->channel);
+        $this->assertNotNull($click->occurred_at);
+
+        $cookie = $tracker->makeCookie($this->link);
         $this->assertSame(now()->addDays(30)->timestamp, $cookie->getExpiresTime());
         $this->assertTrue($cookie->isHttpOnly());
+
+        $attributionCookie = collect($response->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === ReferralTracker::ATTRIBUTION_COOKIE_NAME);
+        $this->assertNotNull($attributionCookie);
+        $this->assertTrue($attributionCookie->isHttpOnly());
+        $this->assertSame(now()->addDays(30)->timestamp, $attributionCookie->getExpiresTime());
     }
 
-    public function test_repeated_clicks_are_deduplicated_only_within_five_minutes(): void
+    public function test_repeated_clicks_are_deduplicated_only_within_ten_minutes(): void
     {
         $this->get('/r/TESTREF?ch=tiktok');
+        $this->travel(9)->minutes();
         $this->get('/r/TESTREF?ch=instagram');
         $this->assertDatabaseCount('referral_clicks', 1);
-        $this->travel(6)->minutes();
+
+        $this->travel(2)->minutes();
         $this->get('/r/TESTREF');
+        $this->assertDatabaseCount('referral_clicks', 2);
+    }
+
+    public function test_repeated_clicks_with_same_visitor_cookie_are_deduplicated_within_window(): void
+    {
+        $first = $this->withServerVariables(['REMOTE_ADDR' => '192.0.2.10', 'HTTP_USER_AGENT' => 'Browser A'])
+            ->get('/r/TESTREF')
+            ->assertRedirect();
+
+        $visitorCookie = collect($first->headers->getCookies())
+            ->first(fn ($c) => $c->getName() === ReferralTracker::VISITOR_COOKIE_NAME);
+        $this->assertNotNull($visitorCookie);
+
+        $this->travel(5)->minutes();
+
+        $this->withUnencryptedCookie(ReferralTracker::VISITOR_COOKIE_NAME, $visitorCookie->getValue())
+            ->withServerVariables(['REMOTE_ADDR' => '198.51.100.20', 'HTTP_USER_AGENT' => 'Browser B'])
+            ->get('/r/TESTREF')
+            ->assertRedirect();
+
+        $this->assertDatabaseCount('referral_clicks', 1);
+
+        $this->travel(6)->minutes();
+
+        $this->withUnencryptedCookie(ReferralTracker::VISITOR_COOKIE_NAME, $visitorCookie->getValue())
+            ->get('/r/TESTREF')
+            ->assertRedirect();
+
+        $this->assertDatabaseCount('referral_clicks', 2);
+    }
+
+    public function test_general_referral_link_redirects_to_home_and_records_click(): void
+    {
+        $generalLink = $this->affiliate->referralLinks()->create([
+            'product_id' => null,
+            'code' => 'GENAFF01',
+        ]);
+
+        $this->get('/r/GENAFF01')
+            ->assertRedirect(route('shop.home'))
+            ->assertCookie('ref', 'GENAFF01');
+
+        $this->assertDatabaseHas('referral_clicks', [
+            'referral_link_id' => $generalLink->id,
+            'affiliate_id' => $this->affiliate->id,
+            'product_id' => null,
+        ]);
+    }
+
+    public function test_referral_code_generation_avoids_personal_data_and_handles_collisions(): void
+    {
+        $affiliate = User::factory()->affiliate()->create(['name' => 'Gibran Ardan']);
+        $service = app(ReferralLinkService::class);
+
+        $this->actingAs($affiliate)
+            ->post(route('affiliate.products.generate-link', $this->product))
+            ->assertRedirect();
+
+        $generated = ReferralLink::where('affiliate_id', $affiliate->id)
+            ->where('product_id', $this->product->id)
+            ->firstOrFail();
+
+        $this->assertMatchesRegularExpression('/^[A-Z0-9]{10}$/', $generated->code);
+        $this->assertStringNotContainsString('GIBRAN', $generated->code);
+
+        // Collision retry succeeds when colliding codes appear first
+        $product2 = Product::create(['name' => 'Produk 2', 'slug' => 'produk-2', 'price' => 50000, 'commission_rate' => 10]);
+        $sequence = ['TESTREF', $generated->code, 'UNIQCODE99'];
+        $index = 0;
+
+        $retried = $service->createOrGetForAffiliate($affiliate, $product2, function () use (&$sequence, &$index) {
+            return $sequence[$index++];
+        });
+        $this->assertSame('UNIQCODE99', $retried->code);
+
+        // Exhausting max attempts throws clear error
+        $product3 = Product::create(['name' => 'Produk 3', 'slug' => 'produk-3', 'price' => 50000, 'commission_rate' => 10]);
+        $this->expectException(\RuntimeException::class);
+        $service->createOrGetForAffiliate($affiliate, $product3, fn () => 'TESTREF');
+    }
+
+    public function test_attribution_days_and_click_window_come_from_config(): void
+    {
+        $this->freezeTime();
+        config([
+            'affiliate.attribution_days' => 14,
+            'affiliate.click_window_minutes' => 20,
+        ]);
+
+        $tracker = app(ReferralTracker::class);
+        $this->assertSame(now()->addDays(14)->timestamp, $tracker->makeCookie($this->link)->getExpiresTime());
+
+        $this->get('/r/TESTREF')->assertRedirect();
+        $this->travel(15)->minutes();
+        $this->get('/r/TESTREF')->assertRedirect();
+        $this->assertDatabaseCount('referral_clicks', 1);
+
+        $this->travel(6)->minutes();
+        $this->get('/r/TESTREF')->assertRedirect();
         $this->assertDatabaseCount('referral_clicks', 2);
     }
 
@@ -117,7 +246,7 @@ class ReferralTrackingTest extends TestCase
     {
         $this->get('/r/TESTREF?ch='.str_repeat('a', 50).'&utm_source=ignored')->assertRedirect();
         $this->assertSame(str_repeat('a', 30), $this->link->clicks()->first()->channel);
-        $this->travel(6)->minutes();
+        $this->travel(11)->minutes();
         $this->get('/r/TESTREF?ch[]=invalid')->assertRedirect();
         $this->assertNull($this->link->clicks()->latest('id')->first()->channel);
     }
@@ -125,6 +254,9 @@ class ReferralTrackingTest extends TestCase
     public function test_unknown_inactive_or_non_affiliate_links_do_not_track_or_set_cookie(): void
     {
         $this->get('/r/MISSING')->assertNotFound()->assertCookieMissing('ref');
+        $this->link->update(['is_active' => false]);
+        $this->get('/r/TESTREF')->assertNotFound()->assertCookieMissing('ref')->assertCookieMissing(ReferralTracker::ATTRIBUTION_COOKIE_NAME);
+        $this->link->update(['is_active' => true]);
         $this->affiliate->forceFill(['is_active' => false])->save();
         $this->get('/r/TESTREF')->assertNotFound()->assertCookieMissing('ref');
         $this->affiliate->forceFill(['is_active' => true, 'role' => 'customer'])->save();

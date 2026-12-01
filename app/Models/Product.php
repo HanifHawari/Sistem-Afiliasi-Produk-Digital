@@ -10,6 +10,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name', 'slug', 'category', 'description', 'price', 'commission_rate', 'thumbnail', 'file_path', 'is_active'])]
 class Product extends Model
 {
+    protected $attributes = [
+        'is_active' => true,
+    ];
+
     protected function casts(): array
     {
         return [
@@ -34,7 +38,7 @@ class Product extends Model
      */
     public function commissionAmount(): int
     {
-        $rate = $this->commission_rate ?? 10;
+        $rate = $this->commission_rate ?? config('affiliate.default_commission_rate', 10);
 
         return (int) round($this->price * $rate / 100);
     }
