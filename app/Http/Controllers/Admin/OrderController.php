@@ -4,16 +4,15 @@ namespace App\Http\Controllers\Admin;
 
 use App\Enums\CommissionStatus;
 use App\Enums\OrderStatus;
+use App\Exceptions\InvalidOrderTransition;
 use App\Http\Controllers\Admin\Concerns\ServesProofFiles;
 use App\Http\Controllers\Controller;
 use App\Models\Commission;
 use App\Models\Order;
-use App\Services\Commission\CommissionService;
-use Closure;
+use App\Services\Order\OrderStatusService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -52,6 +51,7 @@ class OrderController extends Controller
         $selected = $selectedId
             ? Order::with(self::RELATIONS)->find($selectedId)
             : $orders->first();
+        $selected?->load('statusLogs.actor');
 
         $counts = Order::query()
             ->selectRaw('status, count(*) as total')
@@ -70,28 +70,17 @@ class OrderController extends Controller
         return view('admin.orders.index', compact('orders', 'selected', 'counts', 'stats', 'status', 'search'));
     }
 
-    public function approve(Request $request, Order $order, CommissionService $commissions): RedirectResponse
+    public function approve(Request $request, Order $order, OrderStatusService $statuses): RedirectResponse
     {
-        $commission = null;
-
-        $approved = $this->verify($order, function (Order $order) use ($commissions, $request, &$commission) {
-            $order->update([
-                'status' => OrderStatus::Paid,
-                'verified_by' => $request->user()->id,
-                'verified_at' => now(),
-                'rejection_note' => null,
-            ]);
-
-            $commission = $commissions->createForOrder($order);
-        });
-
-        if (! $approved) {
-            return back()->with('error', "Pesanan {$order->invoice_number} sudah diproses sebelumnya.");
+        try {
+            $order = $statuses->transition($order, OrderStatus::Paid, $request->user());
+        } catch (InvalidOrderTransition $e) {
+            return back()->with('error', $e->getMessage());
         }
 
         $detail = 'Akses produk sudah terbuka untuk customer.';
-        if ($commission) {
-            $detail .= ' Komisi '.rupiah($commission->amount).' dicatat untuk '.$order->referralLink->affiliate->name.'.';
+        if ($commission = $order->commission) {
+            $detail .= ' Komisi '.rupiah($commission->amount).' dicatat untuk '.$commission->affiliate->name.'.';
         }
 
         return back()
@@ -99,26 +88,42 @@ class OrderController extends Controller
             ->with('status_detail', $detail);
     }
 
-    public function reject(Request $request, Order $order): RedirectResponse
+    public function reject(Request $request, Order $order, OrderStatusService $statuses): RedirectResponse
     {
         $data = $request->validate([
             'rejection_note' => ['required', 'string', 'max:500'],
         ], [], ['rejection_note' => 'alasan penolakan']);
 
-        $rejected = $this->verify($order, fn (Order $order) => $order->update([
-            'status' => OrderStatus::Rejected,
-            'verified_by' => $request->user()->id,
-            'verified_at' => now(),
-            'rejection_note' => $data['rejection_note'],
-        ]));
-
-        if (! $rejected) {
-            return back()->with('error', "Pesanan {$order->invoice_number} sudah diproses sebelumnya.");
+        try {
+            $statuses->transition($order, OrderStatus::Rejected, $request->user(), $data, $data['rejection_note']);
+        } catch (InvalidOrderTransition $e) {
+            return back()->with('error', $e->getMessage());
         }
 
         return back()
             ->with('status', "Pembayaran {$order->invoice_number} ditolak")
             ->with('status_detail', 'Alasan penolakan akan terlihat oleh customer.');
+    }
+
+    public function cancel(Request $request, Order $order, OrderStatusService $statuses): RedirectResponse
+    {
+        $data = $request->validate([
+            'cancellation_note' => ['required', 'string', 'max:500'],
+        ], [], ['cancellation_note' => 'alasan pembatalan']);
+
+        $hadCommission = $order->commission()->where('status', CommissionStatus::Approved)->exists();
+
+        try {
+            $statuses->transition($order, OrderStatus::Cancelled, $request->user(), note: $data['cancellation_note']);
+        } catch (InvalidOrderTransition $e) {
+            return back()->with('error', $e->getMessage());
+        }
+
+        return back()
+            ->with('status', "Pesanan {$order->invoice_number} dibatalkan")
+            ->with('status_detail', $hadCommission
+                ? 'Akses produk ditutup dan komisi afiliator ditandai batal.'
+                : 'Akses produk untuk pesanan ini ditutup.');
     }
 
     /**
@@ -127,27 +132,5 @@ class OrderController extends Controller
     public function proof(Order $order): StreamedResponse
     {
         return $this->proofResponse($order->payment_proof);
-    }
-
-    /**
-     * Jalankan keputusan admin hanya jika pesanan masih menunggu keputusan.
-     * Barisnya dikunci dan statusnya dibaca ulang di dalam transaksi, supaya dua permintaan
-     * bersamaan (klik dobel, atau setujui dan tolak sekaligus) tidak sama-sama diproses.
-     *
-     * @param  Closure(Order): mixed  $decide
-     */
-    private function verify(Order $order, Closure $decide): bool
-    {
-        return DB::transaction(function () use ($order, $decide) {
-            $locked = Order::whereKey($order->id)->lockForUpdate()->first();
-
-            if (! $locked || ! in_array($locked->status, [OrderStatus::Pending, OrderStatus::WaitingVerification], true)) {
-                return false;
-            }
-
-            $decide($locked);
-
-            return true;
-        });
     }
 }

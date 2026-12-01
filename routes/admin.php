@@ -23,6 +23,7 @@ Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
 Route::get('/orders/{order}/proof', [OrderController::class, 'proof'])->name('orders.proof');
 Route::post('/orders/{order}/approve', [OrderController::class, 'approve'])->name('orders.approve');
 Route::post('/orders/{order}/reject', [OrderController::class, 'reject'])->name('orders.reject');
+Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
 
 // Produk & komisi
 Route::get('/products', [ProductController::class, 'index'])->name('products.index');

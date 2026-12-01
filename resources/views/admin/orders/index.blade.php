@@ -8,6 +8,7 @@
         OrderStatus::Pending->value => ['Belum Bayar', $counts[OrderStatus::Pending->value] ?? 0],
         OrderStatus::Paid->value => ['Berhasil', $counts[OrderStatus::Paid->value] ?? 0],
         OrderStatus::Rejected->value => ['Ditolak', $counts[OrderStatus::Rejected->value] ?? 0],
+        OrderStatus::Cancelled->value => ['Dibatalkan', $counts[OrderStatus::Cancelled->value] ?? 0],
     ];
 
     $filterItems = collect($tabs)->map(fn ($tab, $key) => [
@@ -124,13 +125,15 @@
             @if ($selected)
                 @php
                     $canVerify = in_array($selected->status, [OrderStatus::Pending, OrderStatus::WaitingVerification]);
+                    $canCancel = $selected->status->canTransitionTo(OrderStatus::Cancelled);
+                    $lastChange = $selected->statusLogs->first();
                     $rate = $selected->commission?->rate ?? $selected->product->effectiveCommissionRate();
                     $commissionAmount = $selected->referralLink ? ($selected->commission?->amount ?? Commission::calculateAmount($selected->amount, $rate)) : 0;
                     $proofIsImage = $selected->payment_proof && in_array(strtolower(pathinfo($selected->payment_proof, PATHINFO_EXTENSION)), ['jpg', 'jpeg', 'png', 'webp', 'gif']);
                 @endphp
                 <section id="inspeksi" class="card scroll-mt-24"
                          x-init="if (new URLSearchParams(location.search).has('order') && innerWidth < 1536) $el.scrollIntoView()"
-                         x-data="{ rejecting: {{ $errors->has('rejection_note') ? 'true' : 'false' }} }">
+                         x-data="{ rejecting: @js($errors->has('rejection_note')), cancelling: @js($errors->has('cancellation_note')) }">
                     <div class="card-header items-center">
                         <div class="min-w-0">
                             <h2 class="card-title truncate">#{{ $selected->invoice_number }}</h2>
@@ -199,6 +202,19 @@
                                     </div>
                                 </form>
                             </div>
+                        @elseif ($selected->status === OrderStatus::Cancelled)
+                            <div class="rounded-xl bg-red-50 p-4 text-sm text-red-700">
+                                Dibatalkan oleh {{ $lastChange?->actor?->name ?? '-' }}
+                                @if ($selected->cancelled_at)
+                                    &bull; {{ $selected->cancelled_at->translatedFormat('d M Y, H:i') }} WIB
+                                @endif
+                                @if ($lastChange?->note)
+                                    <p class="mt-1 text-[13px]">Alasan: {{ $lastChange->note }}</p>
+                                @endif
+                                @if ($selected->commission)
+                                    <p class="mt-1 text-[13px]">Komisi {{ rupiah($selected->commission->amount) }} ditandai {{ strtolower($selected->commission->status->label()) }}.</p>
+                                @endif
+                            </div>
                         @else
                             <div @class(['rounded-xl p-4 text-sm', 'bg-emerald-50 text-emerald-700' => $selected->isPaid(), 'bg-red-50 text-red-700' => ! $selected->isPaid()])>
                                 {{ $selected->isPaid() ? 'Diverifikasi' : 'Ditolak' }} oleh {{ $selected->verifier?->name ?? '-' }}
@@ -208,6 +224,41 @@
                                 @if ($selected->rejection_note)
                                     <p class="mt-1 text-[13px]">Alasan: {{ $selected->rejection_note }}</p>
                                 @endif
+                            </div>
+                        @endif
+
+                        @if ($canCancel)
+                            <div class="flex flex-col gap-2">
+                                <button type="button" x-show="!cancelling" @click="cancelling = true" class="btn-outline w-full">Batalkan Pesanan</button>
+
+                                <form method="POST" action="{{ route('admin.orders.cancel', $selected) }}" x-show="cancelling" x-cloak class="flex flex-col gap-2 rounded-xl border border-red-100 bg-red-50/50 p-4">
+                                    @csrf
+                                    <label for="cancellation_note" class="text-sm font-semibold text-red-700">Alasan pembatalan</label>
+                                    @if ($selected->isPaid())
+                                        <p class="text-[13px] text-red-600">Akses produk customer akan ditutup{{ $selected->commission ? ' dan komisi afiliator ditandai batal' : '' }}.</p>
+                                    @endif
+                                    <textarea id="cancellation_note" name="cancellation_note" rows="3" placeholder="Contoh: dana dikembalikan ke customer" class="input">{{ old('cancellation_note') }}</textarea>
+                                    <x-input-error :messages="$errors->get('cancellation_note')" />
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <button type="button" @click="cancelling = false" class="btn-outline btn-sm">Kembali</button>
+                                        <button class="btn btn-sm bg-red-600 text-white hover:bg-red-700">Batalkan Pesanan</button>
+                                    </div>
+                                </form>
+                            </div>
+                        @endif
+
+                        {{-- Riwayat status --}}
+                        @if ($selected->statusLogs->isNotEmpty())
+                            <div>
+                                <p class="mb-2 text-sm font-semibold text-slate-800">Riwayat Status</p>
+                                <ol class="panel grid gap-2 text-[13px]">
+                                    @foreach ($selected->statusLogs as $log)
+                                        <li>
+                                            <span class="font-medium text-slate-800">{{ $log->from_status?->label() ?? '-' }} &rarr; {{ $log->to_status->label() }}</span>
+                                            <span class="block text-slate-500">{{ $log->actor?->name ?? '-' }} &bull; {{ $log->created_at->translatedFormat('d M Y, H:i') }} WIB</span>
+                                        </li>
+                                    @endforeach
+                                </ol>
                             </div>
                         @endif
                     </div>

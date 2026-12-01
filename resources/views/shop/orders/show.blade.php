@@ -133,6 +133,18 @@
                         </div>
                     </div>
                 </div>
+            @elseif ($order->status === OrderStatus::Cancelled)
+                <div class="mt-space-lg rounded-xl border border-[#FECACA] bg-[#FEF2F2] p-space-md">
+                    <div class="flex items-start gap-3">
+                        <span class="material-symbols-outlined mt-0.5 text-[22px] text-[#DC2626]">cancel</span>
+                        <div class="min-w-0 flex-1">
+                            <p class="font-headline-sm text-headline-sm text-[#991B1B]">Pesanan Dibatalkan</p>
+                            <p class="mt-1 font-body-md text-body-md text-[#DC2626]">
+                                Pesanan ini dibatalkan oleh admin. Hubungi admin bila kamu merasa ini keliru.
+                            </p>
+                        </div>
+                    </div>
+                </div>
             @elseif ($order->isPaid())
                 <div class="mt-space-lg rounded-xl border border-[#A7F3D0] bg-[#ECFDF5] p-space-md">
                     <div class="flex items-start gap-3">

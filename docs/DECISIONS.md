@@ -36,3 +36,15 @@
   - Afiliator komisi diambil dari tautan referral; bila `orders.affiliate_id` terisi tetapi berbeda, komisi tidak dibuat. Tautan umum (`product_id` kosong) tetap menghasilkan komisi.
   - Idempotensi dua lapis: cek komisi yang ada di dalam row lock order, dan `firstOrCreate` (memakai `createOrFirst`, menangkap pelanggaran unique `commissions.order_id`).
 - **Alasan:** PRD §6.4 dan §7 (konsistensi uang integer).
+
+## 7. Status Transaksi & State Machine (T5)
+- **Keputusan:**
+  - Status order: `pending`, `waiting_verification`, `paid` (= `success` PRD), `rejected`, dan status baru `cancelled`. `waiting_verification` dan `rejected` dipertahankan karena alur bukti bayar yang sudah ada bergantung padanya.
+  - Transisi sah (di `OrderStatus::allowedTransitions()`): `pending` -> `waiting_verification` | `paid` | `rejected` | `cancelled`; `waiting_verification` -> `paid` | `rejected` | `cancelled`; `rejected` -> `waiting_verification` | `cancelled`; `paid` -> `cancelled`; `cancelled` -> (tidak ada). Lainnya ditolak dengan `InvalidOrderTransition` berisi pesan yang menyebut status asal dan tujuan.
+  - Semua perubahan status lewat `App\Services\Order\OrderStatusService::transition()`: kunci baris order, validasi transisi, cek hak akses, simpan kolom terkait (`paid_at`, `verified_by/at`, `cancelled_at`), tulis `order_status_logs`, lalu efek ke komisi, semuanya dalam satu transaksi database.
+  - Hak akses di server: hanya admin untuk `paid`, `rejected`, `cancelled` (route `role:admin` + cek di service). Customer hanya boleh `-> waiting_verification` untuk order miliknya (unggah bukti bayar, alur yang sudah ada).
+  - `paid`: memanggil `CommissionService::createForOrder()` (idempoten). `-> cancelled`: komisi terkait diubah ke `cancelled` (void), tidak dihapus; akses unduh tertutup karena unduhan hanya untuk `paid`.
+  - Log `order_status_logs`: `order_id`, `from_status`, `to_status`, `changed_by`, `note` (alasan penolakan/pembatalan), `created_at`. Pembuatan order (`null -> pending`) belum dicatat sebagai log; perubahan status setelahnya selalu dicatat.
+  - Pembatalan oleh admin wajib menyertakan alasan, ditampilkan di panel inspeksi bersama riwayat status.
+- **Alasan:** PRD §6.5 (state machine, void bukan hapus, catat siapa/kapan/dari/ke).
+- **Catatan terbuka:** bila komisi sudah dicairkan lalu order dibatalkan, saldo afiliator (`balanceFor`) bisa menjadi negatif. Pencairan di luar lingkup PRD; perlu keputusan bisnis.
