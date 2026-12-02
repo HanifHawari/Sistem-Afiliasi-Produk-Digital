@@ -120,7 +120,7 @@
                             >
                                 @foreach ($productsWithoutLink as $product)
                                     <option value="{{ $product->slug }}">
-                                        {{ $product->name }} — Komisi {{ $product->commission_rate }}% (Rp {{ number_format($product->commissionAmount(), 0, ',', '.') }})
+                                        {{ $product->name }} — Komisi {{ (float) $product->effectiveCommissionRate() }}% (Rp {{ number_format($product->commissionAmount(), 0, ',', '.') }})
                                     </option>
                                 @endforeach
                             </select>
@@ -258,13 +258,13 @@
                                             @endif
                                             <div class="min-w-0 max-w-[200px] min-[1400px]:max-w-[220px]">
                                                 <p class="truncate font-semibold text-slate-900" title="{{ $link->product?->name }}">
-                                                    {{ $link->product?->name ?? 'Produk Dihapus' }}
+                                                    {{ $link->product?->name ?? 'Tautan umum (semua produk)' }}
                                                 </p>
                                                 <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 whitespace-nowrap text-xs text-slate-500">
                                                     <span class="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 ring-1 ring-slate-200/70">
                                                         {{ $link->code }}
                                                     </span>
-                                                    <span>Rp {{ number_format($link->product?->price ?? 0, 0, ',', '.') }}</span>
+                                                    <span>{{ $link->product ? 'Rp '.number_format($link->product->price, 0, ',', '.') : 'Berlaku untuk semua produk' }}</span>
                                                 </div>
                                             </div>
                                         </div>
@@ -375,10 +375,10 @@
                                     </span>
                                 </div>
                                 <h4 class="mt-1 line-clamp-1 font-semibold text-slate-900" title="{{ $link->product?->name }}">
-                                    {{ $link->product?->name ?? 'Produk Dihapus' }}
+                                    {{ $link->product?->name ?? 'Tautan umum (semua produk)' }}
                                 </h4>
                                 <p class="text-xs text-slate-500">
-                                    Rp {{ number_format($link->product?->price ?? 0, 0, ',', '.') }}
+                                    {{ $link->product ? 'Rp '.number_format($link->product->price, 0, ',', '.') : 'Berlaku untuk semua produk' }}
                                 </p>
                             </div>
                         </div>

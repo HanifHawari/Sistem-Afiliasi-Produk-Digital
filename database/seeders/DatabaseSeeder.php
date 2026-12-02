@@ -12,12 +12,13 @@ use App\Models\PaymentAccount;
 use App\Models\Product;
 use App\Models\ReferralLink;
 use App\Models\User;
-use App\Services\Commission\CommissionService;
 use App\Services\Media\ProductThumbnail;
+use App\Services\Order\OrderStatusService;
 use App\Services\Referral\ReferralTracker;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\File;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -149,47 +150,55 @@ class DatabaseSeeder extends Seeder
         $fadhil->affiliateProfile()->create(['bank_name' => 'MANDIRI', 'account_number' => '1370045812', 'account_holder' => 'Fadhil']);
         $this->seedClicks($fadhil->referralLinks()->create(['product_id' => $products[1]->id, 'code' => 'FADHIL2']), 30);
 
-        // Order contoh dengan berbagai status, supaya halaman admin bisa langsung diuji
+        // Order contoh dengan berbagai status, supaya halaman admin bisa langsung diuji.
+        // Status diubah lewat OrderStatusService (bukan diisi langsung) agar paid_at, riwayat status,
+        // dan komisi terbentuk persis seperti alur nyata.
+        $statuses = app(OrderStatusService::class);
         $orders = [
             [$products[0], $links[$products[0]->id], PaymentMethod::BankTransfer, $bca, OrderStatus::WaitingVerification],
             [$products[1], $links[$products[1]->id], PaymentMethod::Qris, $qris, OrderStatus::Paid],
             [$products[2], null, PaymentMethod::BankTransfer, $bca, OrderStatus::Pending],
             [$products[3], $links[$products[3]->id], PaymentMethod::Qris, $qris, OrderStatus::Rejected],
+            // Dibayar lalu dibatalkan (dana dikembalikan): komisinya ditandai batal, tidak dihapus
+            [$products[4], $links[$products[4]->id], PaymentMethod::Qris, $qris, OrderStatus::Cancelled],
         ];
 
         foreach ($orders as $i => [$product, $link, $method, $account, $status]) {
-            $order = Order::create([
-                'invoice_number' => 'INV-'.now()->format('Ymd').'-'.str_pad($i + 1, 4, '0', STR_PAD_LEFT),
-                'customer_id' => $customer->id,
-                'affiliate_id' => $link?->affiliate_id,
-                'product_id' => $product->id,
-                'referral_link_id' => $link?->id,
-                'amount' => $product->price,
-                'payment_method' => $method,
-                'payment_account_id' => $account->id,
-                'status' => $status,
-                'verified_by' => in_array($status, [OrderStatus::Paid, OrderStatus::Rejected]) ? $admin->id : null,
-                'verified_at' => in_array($status, [OrderStatus::Paid, OrderStatus::Rejected]) ? now() : null,
-                'rejection_note' => $status === OrderStatus::Rejected ? 'Nominal transfer tidak sesuai.' : null,
-            ]);
+            $invoice = 'INV-'.now()->format('Ymd').'-'.str_pad($i + 1, 4, '0', STR_PAD_LEFT);
+            $orderedAt = now()->subHours(count($orders) + 1 - $i);
+            $order = $this->createPendingOrder($invoice, $customer, $product, $link, $method, $account, $orderedAt);
 
-            if ($status !== OrderStatus::Pending) {
-                $order->update(['payment_proof' => $this->fakeReceipt("payment-proofs/{$order->invoice_number}.png", [
-                    'Tanggal : '.$order->created_at->format('d/m/Y H:i'),
-                    'Ke      : '.($account->bank_name ?? 'QRIS'),
-                    'Rek     : '.($account->account_number ?? '-'),
-                    'Nominal : Rp '.number_format($order->amount, 0, ',', '.'),
-                    'Berita  : '.$order->invoice_number,
-                ])]);
+            if ($status === OrderStatus::Pending) {
+                continue;
             }
 
-            if ($order->isPaid()) {
-                app(CommissionService::class)->createForOrder($order);
+            $proof = $this->fakeReceipt("payment-proofs/{$invoice}.png", [
+                'Tanggal : '.$orderedAt->format('d/m/Y H:i'),
+                'Ke      : '.($account->bank_name ?? 'QRIS'),
+                'Rek     : '.($account->account_number ?? '-'),
+                'Nominal : Rp '.number_format($order->amount, 0, ',', '.'),
+                'Berita  : '.$invoice,
+            ]);
+            $this->at($orderedAt->copy()->addMinutes(10), fn () => $statuses->transition($order, OrderStatus::WaitingVerification, $customer, ['payment_proof' => $proof]));
+
+            $decidedAt = $orderedAt->copy()->addMinutes(40);
+            match ($status) {
+                OrderStatus::Paid, OrderStatus::Cancelled => $this->at($decidedAt, fn () => $statuses->transition($order, OrderStatus::Paid, $admin)),
+                OrderStatus::Rejected => $this->at($decidedAt, fn () => $statuses->transition(
+                    $order, OrderStatus::Rejected, $admin, ['rejection_note' => 'Nominal transfer tidak sesuai.'], 'Nominal transfer tidak sesuai.',
+                )),
+                default => null,
+            };
+
+            if ($status === OrderStatus::Cancelled) {
+                $this->at($decidedAt->copy()->addMinutes(15), fn () => $statuses->transition(
+                    $order, OrderStatus::Cancelled, $admin, note: 'Customer meminta pengembalian dana.',
+                ));
             }
         }
 
         // Riwayat penjualan 45 hari terakhir, supaya laporan & grafik punya data
-        $this->seedSalesHistory($products, [$links, $fadhil->referralLinks()->get()->keyBy('product_id')], $customer, $qris, $bca);
+        $this->seedSalesHistory($products, [$links, $fadhil->referralLinks()->get()->keyBy('product_id')], $customer, $admin, $qris, $bca);
 
         // Pengajuan pencairan contoh: tiap pengajuan minimal Rp 50.000, total 185.000 (masih di bawah komisi Gibran)
         $bank = $affiliate->affiliateProfile->only(['bank_name', 'account_number', 'account_holder']);
@@ -222,15 +231,17 @@ class DatabaseSeeder extends Seeder
     }
 
     /**
-     * Klik contoh pada satu link referral, tersebar di beberapa channel dan jam.
+     * Klik contoh pada satu link referral, tersebar merata di 45 hari terakhir (sama dengan rentang
+     * riwayat penjualan) agar rekap per rentang tanggal tidak menampilkan penjualan tanpa klik.
      */
     private function seedClicks(ReferralLink $link, int $count): void
     {
         $channels = ['tiktok', 'instagram', 'wa', 'facebook', null];
         $tracker = app(ReferralTracker::class);
+        $start = now()->subDays(45);
 
         foreach (range(1, $count) as $n) {
-            $timestamp = now()->subHours($n * 3);
+            $timestamp = $start->copy()->addMinutes(intdiv(45 * 24 * 60 * $n, $count + 1));
             $link->clicks()->create([
                 'affiliate_id' => $link->affiliate_id,
                 'product_id' => $link->product_id,
@@ -248,10 +259,10 @@ class DatabaseSeeder extends Seeder
      *
      * @param  array<int, Collection>  $linkSets  link referral per afiliator, key = product_id
      */
-    private function seedSalesHistory($products, array $linkSets, User $customer, PaymentAccount $qris, PaymentAccount $bca): void
+    private function seedSalesHistory($products, array $linkSets, User $customer, User $admin, PaymentAccount $qris, PaymentAccount $bca): void
     {
         mt_srand(45);
-        $commissions = app(CommissionService::class);
+        $statuses = app(OrderStatusService::class);
 
         foreach (range(1, 30) as $n) {
             $product = $products[mt_rand(0, $products->count() - 1)];
@@ -259,22 +270,65 @@ class DatabaseSeeder extends Seeder
             // Kurang lebih 60% penjualan datang dari afiliator
             $link = mt_rand(1, 10) <= 6 ? $linkSets[mt_rand(0, count($linkSets) - 1)]->get($product->id) : null;
             $account = mt_rand(0, 1) ? $qris : $bca;
+            $method = $account->isQris() ? PaymentMethod::Qris : PaymentMethod::BankTransfer;
 
-            $order = Order::create([
-                'invoice_number' => 'INV-'.$paidAt->format('Ymd').'-H'.str_pad($n, 3, '0', STR_PAD_LEFT),
-                'customer_id' => $customer->id,
-                'affiliate_id' => $link?->affiliate_id,
-                'product_id' => $product->id,
-                'referral_link_id' => $link?->id,
-                'amount' => $product->price,
-                'payment_method' => $account->isQris() ? PaymentMethod::Qris : PaymentMethod::BankTransfer,
-                'payment_account_id' => $account->id,
-                'status' => OrderStatus::Paid,
-                'verified_at' => $paidAt,
+            $invoice = 'INV-'.$paidAt->format('Ymd').'-H'.str_pad($n, 3, '0', STR_PAD_LEFT);
+            $orderedAt = $paidAt->copy()->subHours(2);
+            $order = $this->createPendingOrder($invoice, $customer, $product, $link, $method, $account, $orderedAt);
+
+            $this->at($orderedAt->copy()->addMinutes(15), fn () => $statuses->transition($order, OrderStatus::WaitingVerification, $customer));
+            $this->at($paidAt, fn () => $statuses->transition($order, OrderStatus::Paid, $admin));
+        }
+    }
+
+    /**
+     * Order pending seperti hasil checkout. Order beratribusi mendapat klik asal 20 menit sebelum
+     * checkout, sehingga tiap transaksi contoh bisa ditelusuri ke kliknya (PRD 6.3).
+     */
+    private function createPendingOrder(string $invoice, User $customer, Product $product, ?ReferralLink $link, PaymentMethod $method, PaymentAccount $account, Carbon $orderedAt): Order
+    {
+        $click = null;
+        if ($link) {
+            $clickedAt = $orderedAt->copy()->subMinutes(20);
+            $click = $link->clicks()->create([
+                'affiliate_id' => $link->affiliate_id,
+                'product_id' => $link->product_id,
+                'visitor_id' => 'seed-buyer-'.Str::lower($invoice),
+                'ip_hash' => app(ReferralTracker::class)->hashIp('10.1.0.'.(crc32($invoice) % 250 + 1)),
+                'channel' => 'wa',
+                'clicked_at' => $clickedAt,
+                'occurred_at' => $clickedAt,
             ]);
-            $order->forceFill(['created_at' => $paidAt->copy()->subHours(2), 'updated_at' => $paidAt])->saveQuietly();
+        }
 
-            $commissions->createForOrder($order)?->forceFill(['created_at' => $paidAt, 'updated_at' => $paidAt])->saveQuietly();
+        return $this->at($orderedAt, fn () => Order::create([
+            'invoice_number' => $invoice,
+            'customer_id' => $customer->id,
+            // Seeder memakai WithoutModelEvents: kolom turunan diisi eksplisit.
+            'affiliate_id' => $link?->affiliate_id,
+            'product_id' => $product->id,
+            'referral_link_id' => $link?->id,
+            'click_event_id' => $click?->id,
+            'amount' => $product->price,
+            'payment_method' => $method,
+            'payment_account_id' => $account->id,
+            'status' => OrderStatus::Pending,
+        ]));
+    }
+
+    /**
+     * Jalankan $callback seolah-olah pada waktu $at, agar data yang dibuat lewat service
+     * (riwayat status, paid_at, komisi) memakai waktu contoh, bukan waktu seeding.
+     */
+    private function at(Carbon $at, callable $callback): mixed
+    {
+        $previous = Carbon::getTestNow();
+        Carbon::setTestNow($at);
+
+        try {
+            return $callback();
+        } finally {
+            Carbon::setTestNow($previous);
         }
     }
 

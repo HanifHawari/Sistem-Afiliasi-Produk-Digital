@@ -23,7 +23,9 @@ class OrderController extends Controller
         $orders = $request->user()
             ->orders()
             ->with(['product', 'paymentAccount'])
+            // id sebagai urutan kedua: order yang dibuat pada detik yang sama tetap terbaru dulu.
             ->latest()
+            ->latest('id')
             ->paginate(10)
             ->withQueryString();
 

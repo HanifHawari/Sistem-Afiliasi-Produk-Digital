@@ -50,6 +50,11 @@ class Product extends Model
             ?? number_format((float) config('affiliate.default_commission_rate', 10), 2, '.', '');
     }
 
+    public function usesDefaultCommissionRate(): bool
+    {
+        return $this->commission_rate === null;
+    }
+
     public function promoMaterials(): HasMany
     {
         return $this->hasMany(PromoMaterial::class);

@@ -27,6 +27,15 @@ class Order extends Model
                     ? ReferralLink::whereKey($order->referral_link_id)->value('affiliate_id')
                     : null;
             }
+
+            // paid_at adalah satu-satunya acuan "tanggal bayar" untuk laporan & rekap (T6-6),
+            // jadi order paid dari jalur mana pun (bukan hanya OrderStatusService) wajib memilikinya.
+            if ($order->status === OrderStatus::Paid && $order->paid_at === null) {
+                $order->paid_at = $order->verified_at ?? now();
+            }
+            if ($order->status === OrderStatus::Cancelled && $order->cancelled_at === null) {
+                $order->cancelled_at = now();
+            }
         });
     }
 

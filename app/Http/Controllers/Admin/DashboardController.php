@@ -19,11 +19,11 @@ class DashboardController extends Controller
     public function __invoke(): View
     {
         $monthStart = now()->startOfMonth();
-        $paidThisMonth = Order::where('status', OrderStatus::Paid)->where('verified_at', '>=', $monthStart);
+        $paidThisMonth = Order::where('status', OrderStatus::Paid)->where('paid_at', '>=', $monthStart);
 
         // Pembanding: periode yang sama di bulan lalu (tanggal 1 s/d hari ini bulan lalu)
         $revenueLastMonth = (int) Order::where('status', OrderStatus::Paid)
-            ->whereBetween('verified_at', [now()->subMonthNoOverflow()->startOfMonth(), now()->subMonthNoOverflow()])
+            ->whereBetween('paid_at', [now()->subMonthNoOverflow()->startOfMonth(), now()->subMonthNoOverflow()])
             ->sum('amount');
 
         $stats = [
@@ -47,7 +47,7 @@ class DashboardController extends Controller
             ->get();
 
         // Produk terlaris bulan ini (hanya yang sudah terjual)
-        $paidMonth = fn ($q) => $q->where('status', OrderStatus::Paid)->where('verified_at', '>=', $monthStart);
+        $paidMonth = fn ($q) => $q->where('status', OrderStatus::Paid)->where('paid_at', '>=', $monthStart);
         $topProducts = Product::query()
             ->whereHas('orders', $paidMonth)
             ->withCount(['orders as sold_count' => $paidMonth])

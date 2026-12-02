@@ -59,7 +59,8 @@
                             @forelse ($links as $link)
                                 <tr>
                                     <td>
-                                        <span class="block font-medium text-slate-800">{{ $link->product->name }}</span>
+                                        {{-- Tautan umum tidak terikat produk (product_id kosong). --}}
+                                        <span class="block font-medium text-slate-800">{{ $link->product?->name ?? 'Tautan umum (semua produk)' }}</span>
                                         <span class="pill-blue mt-1.5">ref: {{ $link->code }}</span>
                                     </td>
                                     <td class="whitespace-nowrap">{{ number_format($link->clicks_count, 0, ',', '.') }}</td>

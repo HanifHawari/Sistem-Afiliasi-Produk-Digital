@@ -82,6 +82,16 @@ class AffiliateManagementTest extends TestCase
             ->assertSee('INV-AF');
     }
 
+    public function test_detail_page_handles_general_link_without_product(): void
+    {
+        // Regresi T6-9: tautan umum (product_id kosong) membuat halaman ini error 500.
+        $this->affiliate->referralLinks()->create(['product_id' => null, 'code' => 'UMUMUJI1']);
+
+        $this->actingAs($this->admin)->get(route('admin.affiliates.show', $this->affiliate))
+            ->assertOk()
+            ->assertSeeInOrder(['Tautan umum (semua produk)', 'UMUMUJI1']);
+    }
+
     public function test_detail_of_non_affiliate_is_not_found(): void
     {
         $customer = User::factory()->customer()->create();

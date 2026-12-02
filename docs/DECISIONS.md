@@ -87,8 +87,23 @@
 | T6-6 | Dua sumber "tanggal bayar": dashboard/laporan memakai `verified_at`, alur baru juga mengisi `paid_at` | — | Perlu satu acuan untuk rekap T9 (usul: `paid_at`) |
 | T6-7 | Waktu disimpan Asia/Jakarta, bukan UTC (PRD 6.1, keputusan sebelumnya) | — | Batas tanggal rekap harus dihitung di aplikasi (`now()`), bukan `NOW()` database, agar tidak bergeser 7 jam |
 | T6-8 | Daftar order admin diurutkan `created_at` saja; order dengan detik yang sama tampil acak (bukan terbaru dulu) | rendah | Tambah urutan kedua `id` |
-| T6-9 | **Halaman admin Detail Afiliator error 500** bila afiliator punya tautan umum (`admin/affiliates/show.blade.php` baris 62 membaca `$link->product->name`) | Ayu → HTTP 500 | Admin tidak bisa membuka detail afiliator yang memakai tautan umum |
+| T6-9 | **Halaman admin Detail Afiliator error 500** bila afiliator punya tautan umum (`admin/affiliates/show.blade.php` baris 62 membaca `$link->product->name`) | Ayu → HTTP 500 | Admin tidak bisa membuka detail afiliator yang memakai tautan umum. **Sudah diperbaiki 2 Des (awal T7, atas permintaan user)**: tautan umum tampil "Tautan umum (semua produk)", test regresi `test_detail_page_handles_general_link_without_product` |
 | T6-10 | Produk tanpa rate (memakai default 10%) tampil **"Komisi 0%"** (katalog afiliator), **"Komisi %"** (dropdown link), **"Afiliasi 0%"** (admin produk); nominal sudah benar | 3 halaman | Afiliator/admin mendapat informasi rate yang salah |
 | T6-11 | Tautan umum diberi label **"Produk Dihapus"** di halaman Link & Kampanye afiliator | 1 halaman | Menyesatkan: tautan umum bukan produk yang dihapus |
 
 Catatan terbuka lama tetap berlaku: saldo afiliator bisa negatif bila komisi yang sudah dicairkan dibatalkan; rate default 10% masih asumsi.
+
+## 12. Perbaikan Hasil Pengujian (T7, 3 Des 2026)
+Semua temuan T6 ditangani; test regresi di `tests/Feature/FlowFindingsRegressionTest.php` (satu test per temuan, terbukti 0/6 lulus tanpa perbaikan dan 6/6 dengan perbaikan) ditambah `AffiliateManagementTest::test_detail_page_handles_general_link_without_product` untuk T6-9.
+
+| Kode | Perbaikan |
+|---|---|
+| T6-1..T6-5 | `DatabaseSeeder` membuat order contoh lewat `OrderStatusService` pada waktu contoh (helper `at()` + `Carbon::setTestNow`, dipulihkan setelahnya): `paid_at`, riwayat status, dan komisi terbentuk seperti alur nyata. Tiap order beratribusi mendapat klik asal 20 menit sebelum checkout (`click_event_id`). Klik contoh tersebar merata 45 hari (sama dengan rentang riwayat penjualan). Ditambah contoh order dibayar lalu dibatalkan (komisi void). Urutan acak riwayat penjualan (`mt_srand(45)`) tidak berubah, sehingga nominal dan saldo contoh tetap sama. |
+| T6-6 | `paid_at` menjadi satu-satunya acuan tanggal bayar: dashboard admin (omzet bulan ini, pembanding bulan lalu, produk terlaris), kartu "Terverifikasi Hari Ini", omzet per rekening, dan laporan penjualan (filter, urutan, grafik, isi kolom CSV) memakai `paid_at`. Judul kolom CSV tetap "Tanggal Verifikasi" agar format laporan tim tidak berubah (nilainya sama untuk order paid). Model `Order` kini mengisi `paid_at` (dari `verified_at` atau waktu sekarang) dan `cancelled_at` otomatis bila status di-set langsung tanpa `OrderStatusService`. `verified_at` tetap berarti waktu keputusan admin (setuju/tolak). |
+| T6-7 | Diperiksa: tidak ada query yang memakai `NOW()`/`CURDATE()` database; semua batas tanggal dihitung di aplikasi. Tidak perlu perubahan; aturan ini wajib diikuti rekap T9. |
+| T6-8 | Daftar order admin dan "Pesanan Saya" customer memakai `id` sebagai urutan kedua. |
+| T6-9 | Diperbaiki 2 Des (`7742ffb`). |
+| T6-10 | Tampilan rate memakai `Product::effectiveCommissionRate()` di katalog afiliator, dropdown link, dan daftar produk admin (ditandai "(default)" lewat `usesDefaultCommissionRate()`). Form edit admin kini terisi rate efektif; sebelumnya terisi 0 sehingga menyimpan ulang produk tanpa rate akan **mengubah komisinya menjadi 0%** (bug laten). |
+| T6-11 | Halaman Link & Kampanye: tautan umum berlabel "Tautan umum (semua produk)" dan "Berlaku untuk semua produk" (sebelumnya "Produk Dihapus" dan "Rp 0"). Produk yang dihapus ikut menghapus tautannya (cascade), jadi produk kosong di sana selalu berarti tautan umum. |
+
+Catatan terbuka yang tetap berlaku: saldo afiliator bisa negatif bila komisi yang sudah dicairkan dibatalkan; rate default 10% masih asumsi.

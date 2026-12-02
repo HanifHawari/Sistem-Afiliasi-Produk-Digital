@@ -44,7 +44,9 @@ class OrderController extends Controller
                         ->orWhere('email', 'like', "%{$search}%"))
                     ->orWhereHas('referralLink', fn (Builder $r) => $r->where('code', 'like', "%{$search}%"));
             }))
+            // id sebagai urutan kedua: order yang dibuat pada detik yang sama tetap terbaru dulu.
             ->latest()
+            ->latest('id')
             ->paginate(5)
             ->withQueryString();
 
@@ -59,7 +61,7 @@ class OrderController extends Controller
             ->pluck('total', 'status');
 
         $stats = [
-            'volume_today' => (int) Order::where('status', OrderStatus::Paid)->whereDate('verified_at', today())->sum('amount'),
+            'volume_today' => (int) Order::where('status', OrderStatus::Paid)->whereDate('paid_at', today())->sum('amount'),
             'waiting_count' => $counts[OrderStatus::WaitingVerification->value] ?? 0,
             'waiting_oldest' => Order::where('status', OrderStatus::WaitingVerification)->oldest()->value('created_at'),
             'commission_month' => (int) Commission::where('status', CommissionStatus::Approved)
