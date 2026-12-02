@@ -69,3 +69,26 @@
 - **Alasan:** mengurangi dominasi putih dan menyamakan identitas dengan halaman login yang biru. Bingkai memakai biru lebih gelap (`blue-700/800`) dari kartu statistik (`blue-600`) agar kartu tetap menonjol; konten tidak dibuat biru karena tabel, angka, dan form paling mudah dibaca di latar terang. `autofocus` di HP memunculkan keyboard dan membuat halaman melompat melewati banner.
 - **Dampak ke tim:** komponen bersama berubah (`layouts/dashboard`, `layouts/shop`, `layouts/admin`, `sidebar-link`, `sidebar-heading`, `partials/brand`, `profile/edit`). Panduan pemakaian warna ada di `docs/RENCANA-KERANGKA.md` bagian 8.
 - **Revisi (permintaan user):** header di luar kolom sidebar dikembalikan putih karena terlalu dominan. Biru hanya di kolom kiri: blok logo + nama di header (selebar sidebar) menyatu dengan sidebar. Navbar toko dikembalikan putih seperti semula (logo & nama biru), karena toko tidak punya sidebar. Ukuran logo/nama di `lg` dikecilkan agar nama tidak terpotong di blok `w-72` (diukur pada lebar 1024–1920px).
+
+## 11. Pengujian Alur Klik sampai Komisi (T6, 2 Des 2026)
+- **Data contoh:** `database/seeders/FlowSampleSeeder.php` (jalankan `php artisan db:seed --class=FlowSampleSeeder`, aman diulang). Seluruh data dibuat lewat service aplikasi (`ReferralTracker`, `OrderStatusService`, `CommissionService`) sehingga klik, atribusi, riwayat status, dan komisi terbentuk seperti pemakaian nyata. Skenario: 3 afiliator (1 dinonaktifkan), 3 produk (1 tanpa rate → default), 4 tautan (1 tautan umum), 11 kunjungan (1 duplikat), 8 order mencakup paid, rejected, cancelled setelah paid, organik, afiliator nonaktif, dan atribusi kedaluwarsa. Angka harapan dihitung manual dan ditulis di docblock seeder.
+- **Test:** `tests/Feature/AffiliateFlowTest.php` — (1) angka hasil seeder = hitungan manual (klik per tautan, atribusi per order, nominal/rate/status komisi, saldo, omzet, jumlah riwayat status); (2) seeder aman dijalankan dua kali; (3) alur HTTP penuh: buka `/r/{code}` → checkout → unggah bukti → admin setujui (komisi 42.000) → unduh → admin batalkan (komisi void, saldo kembali, unduh ditolak); (4) pemeriksa konsistensi terbukti mendeteksi data rusak.
+- **Pemeriksa konsistensi:** `tests/Concerns/ChecksAffiliateDataIntegrity.php` (dipakai lagi di T7/T12): klik vs tautan, hash IP, atribusi vs pemilik tautan, klik asal, self-referral, `paid_at`/`cancelled_at`, komisi (penerima, rumus, status vs status order), dan kesinambungan riwayat status.
+- **Hasil:** logika alur (klik, atribusi, transaksi, status, komisi) **tidak menunjukkan bug** — data dari `FlowSampleSeeder` dan alur HTTP lolos semua aturan, dan di MySQL `afiliasi_db` 19/19 angka cocok dengan hitungan manual. Namun saat data contoh dibuka di aplikasi, **tampilan lama milik tim belum mengakomodasi tautan umum dan produk tanpa rate** (T6-9 s.d. T6-11), termasuk satu error 500.
+
+### Temuan untuk T7 (data contoh `DatabaseSeeder`, diukur dengan pemeriksa di atas)
+| Kode | Temuan | Jumlah | Dampak |
+|---|---|---|---|
+| T6-1 | Order `paid` tanpa `paid_at` (seeder hanya mengisi `verified_at`) | 31 dari 31 | Rekap berbasis `paid_at` (T9) melewatkan semua penjualan contoh |
+| T6-2 | Order non-pending tanpa `order_status_logs` | 33 | Riwayat status contoh kosong; data contoh tidak mencerminkan alur T5 |
+| T6-3 | Order beratribusi tanpa `click_event_id` | 13 | Transaksi contoh tidak bisa ditelusuri ke klik asal (PRD 6.3) |
+| T6-4 | Order beratribusi terjadi **sebelum** klik pertama tautannya (klik contoh hanya ±5 hari terakhir, order tersebar 45 hari) | 10 dari 11 | Rekap per rentang tanggal (T9) akan menampilkan pembelian tanpa klik / conversion > 100% |
+| T6-5 | Tidak ada contoh order `cancelled` | 0 | Status baru T5 dan komisi void tidak terlihat di data contoh |
+| T6-6 | Dua sumber "tanggal bayar": dashboard/laporan memakai `verified_at`, alur baru juga mengisi `paid_at` | — | Perlu satu acuan untuk rekap T9 (usul: `paid_at`) |
+| T6-7 | Waktu disimpan Asia/Jakarta, bukan UTC (PRD 6.1, keputusan sebelumnya) | — | Batas tanggal rekap harus dihitung di aplikasi (`now()`), bukan `NOW()` database, agar tidak bergeser 7 jam |
+| T6-8 | Daftar order admin diurutkan `created_at` saja; order dengan detik yang sama tampil acak (bukan terbaru dulu) | rendah | Tambah urutan kedua `id` |
+| T6-9 | **Halaman admin Detail Afiliator error 500** bila afiliator punya tautan umum (`admin/affiliates/show.blade.php` baris 62 membaca `$link->product->name`) | Ayu → HTTP 500 | Admin tidak bisa membuka detail afiliator yang memakai tautan umum |
+| T6-10 | Produk tanpa rate (memakai default 10%) tampil **"Komisi 0%"** (katalog afiliator), **"Komisi %"** (dropdown link), **"Afiliasi 0%"** (admin produk); nominal sudah benar | 3 halaman | Afiliator/admin mendapat informasi rate yang salah |
+| T6-11 | Tautan umum diberi label **"Produk Dihapus"** di halaman Link & Kampanye afiliator | 1 halaman | Menyesatkan: tautan umum bukan produk yang dihapus |
+
+Catatan terbuka lama tetap berlaku: saldo afiliator bisa negatif bila komisi yang sudah dicairkan dibatalkan; rate default 10% masih asumsi.
