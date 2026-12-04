@@ -14,6 +14,7 @@ use App\Services\Referral\ReferralTracker;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * Data contoh alur klik -> atribusi -> transaksi -> status -> komisi (T6).
@@ -44,7 +45,9 @@ class FlowSampleSeeder extends Seeder
     public function run(ReferralTracker $tracker, OrderStatusService $statuses): void
     {
         if (User::where('email', 'ayu@flow.test')->exists()) {
-            $this->command?->warn('Data contoh alur sudah ada, dilewati.');
+            // Data lama (sebelum produk contoh diberi file) dilengkapi tanpa membuat data baru.
+            $filled = $this->ensureProductFiles();
+            $this->command?->warn('Data contoh alur sudah ada, dilewati'.($filled ? "; {$filled} file produk contoh dilengkapi." : '.'));
 
             return;
         }
@@ -122,7 +125,27 @@ class FlowSampleSeeder extends Seeder
             $statuses->transition($o2, OrderStatus::Cancelled, $admin, note: 'Customer meminta pengembalian dana.');
         });
 
+        // File unduhan contoh agar order paid bisa dicoba sampai tahap unduh.
+        $this->ensureProductFiles();
+
         $this->command?->info('Data contoh alur dibuat. Login: admin@flow.test / ayu@flow.test / kirana@flow.test, password "'.self::PASSWORD.'".');
+    }
+
+    /**
+     * Beri file PDF contoh pada produk contoh alur yang belum punya file (atau filenya hilang).
+     */
+    private function ensureProductFiles(): int
+    {
+        $filled = 0;
+        foreach (Product::where('slug', 'like', 'flow-%')->get() as $product) {
+            if ($product->file_path && Storage::disk('local')->exists($product->file_path)) {
+                continue;
+            }
+            $product->update(['file_path' => (new DatabaseSeeder)->fakeProductFile($product->slug, $product->name)]);
+            $filled++;
+        }
+
+        return $filled;
     }
 
     private function visit(ReferralLink $link, string $visitor): Request

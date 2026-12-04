@@ -111,3 +111,14 @@ Catatan terbuka yang tetap berlaku: saldo afiliator bisa negatif bila komisi yan
 ## 13. Usulan Dashboard (T8, 4 Des 2026)
 - Draf usulan ada di `docs/USULAN-DASHBOARD.md`: kamus metrik resmi (klik per `occurred_at`, pembelian = order `paid` beratribusi per `paid_at`, conversion = pembelian/klik × 100 dibulatkan 2 desimal dengan klik 0 → 0, komisi aktif = `approved`), usulan dashboard admin (T10) dan afiliator (T11), serta usulan satu service rekap untuk T9 dengan agregasi di database.
 - **Belum menjadi keputusan final.** Tujuh pertanyaan (K1–K7: letak dashboard admin, cara mengelompokkan per produk untuk tautan umum, conversion > 100% dalam satu rentang, rentang default, pengunjung unik, penyatuan hitungan conversion di halaman lama, kolom komisi batal) menunggu kesepakatan tim sebelum T9 dikerjakan. Bila tim tidak memutuskan, T9 memakai pilihan "usulan" di dokumen tersebut.
+
+## 14. Review Menyeluruh (4 Des 2026)
+Diuji ulang: 234 test di SQLite (urutan normal dan acak) dan MySQL 8.4.3, siklus migrasi MySQL, Pint, build, kompilasi view, `php -l`, audit dependensi, serta audit tampilan 51 halaman × desktop & HP (102 tampilan; 0 error JS, aset gagal, gambar rusak, atau scroll menyamping) pada aplikasi yang berjalan.
+
+| Temuan | Bukti | Perbaikan |
+|---|---|---|
+| 16 CVE baru `laravel/framework` (dilaporkan 3–4 Des), antara lain bypass kedaluwarsa signed URL (dipakai tautan unduh), bypass `Rule::exists` di MySQL (dipakai checkout), bypass mass-assignment, XSS di komponen Blade | `composer audit` | `composer update laravel/framework --with-dependencies`: 13.40.0 → 13.45.0 plus 14 dependensi naik minor/patch, tanpa paket baru; `composer audit` bersih |
+| 1 celah high pada `ws` (dependensi tidak langsung) | `npm audit` | `npm audit fix` (tanpa `--force`): 8.22.1 → 8.23.1; 0 celah |
+| **Laporan & dashboard kehilangan omzet**: sejak T7 memakai `paid_at`, order paid lama tanpa `paid_at` (seeder lama / disetujui sebelum T5) tidak terhitung. Di `afiliasi_db`: 31 dari 37 order paid, Rp3.623.000 | Kueri MySQL langsung | Migrasi `2026_12_04_000001_backfill_missing_paid_at_on_orders`: isi `paid_at` dari `COALESCE(verified_at, updated_at, created_at)` dan `cancelled_at` yang kosong (aman diulang, menunggu kolom T1 ada). Setelahnya laporan 30 hari = MySQL langsung (Rp2.804.999, 24 order) |
+| Produk data contoh alur tanpa file: order paid contoh tidak bisa diunduh (aplikasi menampilkan pesan "file belum tersedia", tidak error) | Uji unduhan HTTP | `FlowSampleSeeder` memberi PDF contoh (memakai `DatabaseSeeder::fakeProductFile`, kini publik) dan melengkapi file yang hilang saat dijalankan ulang; test memakai storage palsu |
+| Tampilan status "menunggu verifikasi" tidak bisa diaudit di aplikasi (tidak ada datanya) | — | Test baru merender halaman detail/bayar/daftar customer dan panel admin untuk kelima status |

@@ -32,6 +32,13 @@ class AffiliateFlowTest extends TestCase
     use ChecksAffiliateDataIntegrity;
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // FlowSampleSeeder menulis file produk contoh: jangan sentuh folder storage asli.
+        Storage::fake('local');
+    }
+
     public function test_sample_data_matches_manually_computed_flow(): void
     {
         $this->seed(FlowSampleSeeder::class);
@@ -95,9 +102,31 @@ class AffiliateFlowTest extends TestCase
         $this->assertSame(4, Commission::count());
     }
 
+    public function test_sample_paid_order_can_be_downloaded_and_missing_files_are_refilled(): void
+    {
+        $this->seed(FlowSampleSeeder::class);
+
+        foreach (Product::where('slug', 'like', 'flow-%')->get() as $product) {
+            Storage::disk('local')->assertExists($product->file_path);
+            $this->assertStringStartsWith('%PDF-', Storage::disk('local')->get($product->file_path));
+        }
+
+        $order = Order::where('invoice_number', 'INV-FLOW-0001')->sole();
+        $this->actingAs($order->customer)
+            ->get(URL::temporarySignedRoute('shop.orders.download', now()->addMinutes(10), ['order' => $order]))
+            ->assertOk()
+            ->assertDownload();
+
+        // Data contoh lama tanpa file: menjalankan seeder lagi melengkapinya tanpa menambah order.
+        Product::where('slug', 'flow-kelas-iklan-digital')->update(['file_path' => null]);
+        $this->seed(FlowSampleSeeder::class);
+
+        $this->assertNotNull(Product::firstWhere('slug', 'flow-kelas-iklan-digital')->file_path);
+        $this->assertSame(8, Order::count());
+    }
+
     public function test_complete_http_flow_from_click_to_commission_and_cancellation(): void
     {
-        Storage::fake('local');
         Storage::put('products/files/flow.pdf', '%PDF-1.4 flow');
 
         $admin = User::factory()->admin()->create();

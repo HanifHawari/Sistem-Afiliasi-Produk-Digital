@@ -385,7 +385,8 @@ class DatabaseSeeder extends Seeder
     /**
      * PDF satu halaman berisi nama produk, sebagai file produk digital contoh (disk local/privat).
      */
-    private function fakeProductFile(string $slug, string $name): string
+    // Publik agar FlowSampleSeeder memakai PDF contoh yang sama.
+    public function fakeProductFile(string $slug, string $name): string
     {
         $text = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], 'File contoh: '.$name);
         $stream = "BT /F1 16 Tf 56 770 Td ({$text}) Tj ET";

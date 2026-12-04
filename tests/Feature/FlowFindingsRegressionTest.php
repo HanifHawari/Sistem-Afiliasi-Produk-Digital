@@ -88,6 +88,23 @@ class FlowFindingsRegressionTest extends TestCase
         $this->assertSame(now()->toDateTimeString(), $cancelled->cancelled_at->toDateTimeString());
     }
 
+    public function test_t6_6_backfill_migration_restores_paid_at_for_existing_orders(): void
+    {
+        $customer = User::factory()->customer()->create();
+        $product = Product::create(['name' => 'Produk Lama', 'slug' => 'produk-lama', 'price' => 50000, 'commission_rate' => 10]);
+        $paid = $this->order($customer, $product);
+        $cancelled = $this->order($customer, $product);
+        // Meniru data lama: diubah langsung di database tanpa model (seeder lama / sebelum T5).
+        DB::table('orders')->where('id', $paid->id)->update(['status' => 'paid', 'verified_at' => '2026-11-20 10:00:00', 'paid_at' => null]);
+        DB::table('orders')->where('id', $cancelled->id)->update(['status' => 'cancelled', 'cancelled_at' => null, 'updated_at' => '2026-11-21 09:00:00']);
+
+        (require database_path('migrations/2026_12_04_000001_backfill_missing_paid_at_on_orders.php'))->up();
+
+        $this->assertSame('2026-11-20 10:00:00', $paid->fresh()->paid_at->toDateTimeString());
+        $this->assertSame('2026-11-21 09:00:00', $cancelled->fresh()->cancelled_at->toDateTimeString());
+        $this->assertSame(0, Order::where('status', 'paid')->whereNull('paid_at')->count());
+    }
+
     public function test_t6_6_sales_numbers_use_paid_at_as_the_payment_date(): void
     {
         $admin = User::factory()->admin()->create();

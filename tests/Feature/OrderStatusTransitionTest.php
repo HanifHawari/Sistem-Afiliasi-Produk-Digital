@@ -291,6 +291,31 @@ class OrderStatusTransitionTest extends TestCase
             ->assertSee('bg-[#FEF2F2] text-[#DC2626] border border-[#FECACA]', false);
     }
 
+    public function test_every_status_renders_on_customer_and_admin_pages(): void
+    {
+        // [teks panel customer, teks panel admin, halaman bayar boleh dibuka?]
+        $expected = [
+            'pending' => ['Menunggu Pembayaran', 'Verifikasi &amp; Buka Akses Produk', true],
+            'waiting_verification' => ['Menunggu Verifikasi Admin', 'Verifikasi &amp; Buka Akses Produk', true],
+            'paid' => ['Pembayaran Berhasil Diverifikasi', 'Diverifikasi oleh', false],
+            'rejected' => ['Pembayaran Ditolak', 'Ditolak oleh', true],
+            'cancelled' => ['Pesanan Dibatalkan', 'Dibatalkan oleh', false],
+        ];
+
+        foreach ($expected as $value => [$customerText, $adminText, $payable]) {
+            $order = $this->order(OrderStatus::from($value));
+
+            $this->actingAs($this->customer)->get(route('shop.orders.show', $order))
+                ->assertOk()->assertSee($customerText, false)->assertSee(OrderStatus::from($value)->label());
+            $pay = $this->actingAs($this->customer)->get(route('shop.orders.pay', $order));
+            $payable ? $pay->assertOk() : $pay->assertRedirect(route('shop.orders.show', $order));
+            $this->actingAs($this->admin)->get(route('admin.orders.index', ['status' => 'all', 'order' => $order->id]))
+                ->assertOk()->assertSee($adminText, false);
+        }
+
+        $this->actingAs($this->customer)->get(route('shop.orders.index'))->assertOk();
+    }
+
     public function test_admin_page_lists_cancelled_tab_and_status_history(): void
     {
         $order = $this->order(OrderStatus::WaitingVerification);
