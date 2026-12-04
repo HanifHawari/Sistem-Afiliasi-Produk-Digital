@@ -107,3 +107,7 @@ Semua temuan T6 ditangani; test regresi di `tests/Feature/FlowFindingsRegression
 | T6-11 | Halaman Link & Kampanye: tautan umum berlabel "Tautan umum (semua produk)" dan "Berlaku untuk semua produk" (sebelumnya "Produk Dihapus" dan "Rp 0"). Produk yang dihapus ikut menghapus tautannya (cascade), jadi produk kosong di sana selalu berarti tautan umum. |
 
 Catatan terbuka yang tetap berlaku: saldo afiliator bisa negatif bila komisi yang sudah dicairkan dibatalkan; rate default 10% masih asumsi.
+
+## 13. Usulan Dashboard (T8, 4 Des 2026)
+- Draf usulan ada di `docs/USULAN-DASHBOARD.md`: kamus metrik resmi (klik per `occurred_at`, pembelian = order `paid` beratribusi per `paid_at`, conversion = pembelian/klik × 100 dibulatkan 2 desimal dengan klik 0 → 0, komisi aktif = `approved`), usulan dashboard admin (T10) dan afiliator (T11), serta usulan satu service rekap untuk T9 dengan agregasi di database.
+- **Belum menjadi keputusan final.** Tujuh pertanyaan (K1–K7: letak dashboard admin, cara mengelompokkan per produk untuk tautan umum, conversion > 100% dalam satu rentang, rentang default, pengunjung unik, penyatuan hitungan conversion di halaman lama, kolom komisi batal) menunggu kesepakatan tim sebelum T9 dikerjakan. Bila tim tidak memutuskan, T9 memakai pilihan "usulan" di dokumen tersebut.
