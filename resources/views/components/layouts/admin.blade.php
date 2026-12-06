@@ -19,6 +19,7 @@
     <x-slot name="nav">
         <x-sidebar-heading>Ringkasan</x-sidebar-heading>
         <x-sidebar-link :href="route('admin.dashboard')" icon="home" :active="request()->routeIs('admin.dashboard')">Dashboard</x-sidebar-link>
+        <x-sidebar-link :href="route('admin.performance.index')" icon="monitoring" :active="request()->routeIs('admin.performance.*')">Performa Afiliasi</x-sidebar-link>
         <x-sidebar-link :href="route('admin.reports.index')" icon="bar_chart" :active="request()->routeIs('admin.reports.*')">Laporan Penjualan</x-sidebar-link>
 
         <x-sidebar-heading>Transaksi</x-sidebar-heading>

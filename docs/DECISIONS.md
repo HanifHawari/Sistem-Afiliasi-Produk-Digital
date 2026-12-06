@@ -129,3 +129,9 @@ Diuji ulang: 234 test di SQLite (urutan normal dan acak) dan MySQL 8.4.3, siklus
 - `App\Services\Report\AffiliatePerformance`: `totals()`, `byAffiliate()`, `byLink()`, `byProduct()` dengan `COUNT`/`SUM ... GROUP BY` di database (jumlah kueri tetap, diuji). Definisi metrik sesuai kamus T8; komisi aktif/batal dihitung dari order yang `paid_at`-nya di rentang. Lolos di MySQL dengan `ONLY_FULL_GROUP_BY`.
 - K6: rumus conversion `AffiliatePerformance::conversionRate()` kini dipakai juga oleh `ReferralStatistics`, halaman Link & Kampanye, serta daftar dan detail afiliator admin (sebelumnya dihitung sendiri-sendiri di 5 tempat).
 - Index baru `orders.paid_at` (migrasi `2026_12_07_000001`, aman bila kolom T1 belum ada).
+
+## 16. Dashboard Admin "Performa Afiliasi" (T10, 8 Des 2026)
+- Halaman baru `/admin/performance` (`Admin\PerformanceController`, menu samping "Performa Afiliasi" di bawah Dashboard; K1). Akses lewat grup route `role:admin` (diuji: tamu diarahkan ke login, afiliator & customer 403).
+- Isi: filter periode bersama (`partials/period-filter`, dipakai juga dashboard afiliator), 4 kartu (Total Klik, Total Pembelian, Conversion Rate, Komisi Aktif + komisi batal) dengan pembanding periode sebelumnya, tabel Per Afiliator (termasuk nonaktif, baris Total) dan Per Produk (K2, baris "Tautan umum"), keterangan conversion > 100% (K3).
+- Ditemukan & diperbaiki saat uji tampilan: baris Total semula di `<tfoot>` sehingga tidak mendapat padding `.data-table` (tidak sejajar di desktop & HP); dipindah ke `<tbody>`.
+- Belum dibuat: ringkasan di halaman Dashboard utama (K1 menyebut tautan dari Dashboard); akses lewat menu samping.
