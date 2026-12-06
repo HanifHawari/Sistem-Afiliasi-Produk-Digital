@@ -153,4 +153,207 @@ Tidak ada selisih angka (908 dari 908 cocok). Ditemukan tiga ketidaksesuaian **d
 
 ## 2. Validasi akurasi komisi dan rekap dengan dataset uji (T13)
 
-Belum dikerjakan (jadwal 11 Des 2026).
+### 2.1 Tujuan dan aturan yang diuji
+
+Dataset kecil dengan tanggal tetap disusun lebih dulu, jawabannya dihitung **manual** (di luar kode sistem), lalu keluaran sistem dibandingkan dengan jawaban itu. Aturan yang sengaja dimasukkan ke dataset:
+
+| Aturan | Contoh di dataset |
+|---|---|
+| Pembulatan komisi ke rupiah terdekat | O3 14.999,9 → 15.000 (naik); O4 1.500,15 → 1.500 (turun); O5 12.499,875 → 12.500; O6 1.500,5 → 1.501 (tepat setengah, naik) |
+| Rate default bila produk tidak menetapkan rate | P3 tanpa rate → 10% (O3) |
+| Pembatalan setelah dibayar | O2 dibayar 3 Des lalu dibatalkan 5 Des → bukan pembelian, komisinya masuk kolom batal |
+| Order yang tidak dihitung | O7 ditolak, O10 belum dibayar, O9 tanpa afiliator (organik) |
+| Klik 0 | Dewi 1–11 Des (0 klik, 1 pembelian) dan Bela 1 Des → conversion 0,00% tanpa error; Candra November (0 klik, 0 pembelian) |
+| Conversion lebih dari 100% (K3) | Bela 1–11 Des: 2 pembelian dari 1 klik → 200,00% |
+| Rentang tanggal dan batasnya | Klik 30 Nov 23:59:59 (K7) dan 1 Nov 00:00:00 (K14); pembayaran 1 Des 00:00:00 (O6) dan 10 Des 23:59:59 (O5); periode 1 hari (R4) dan periode tanpa data (R5) |
+| Anti-duplikat klik 10 menit | K2 (5 menit setelah K1, pengunjung sama) tidak dihitung; K15 (20 menit setelah K10) dihitung |
+| Tautan umum dan tautan produk (K2) | VALAND0 dipakai untuk P3 dan P5; P3 tidak punya tautan sendiri sehingga tidak punya baris per produk |
+
+### 2.2 Dataset uji
+
+File: `database/seeders/data/validation-dataset.json` (dibangun oleh `ValidationDatasetSeeder` lewat service aplikasi yang sebenarnya: `ReferralTracker`, `OrderStatusService`, `CommissionService`, dengan waktu sistem diatur ke waktu tiap peristiwa). Jawaban manual: `tests/Fixtures/validation-expected.json`. Test: `tests/Feature/ValidationDatasetTest.php` memakai kedua file yang sama. "Hari ini" = 11 Des 2026 12:00 WIB, rate default 10%.
+
+**Produk** (rate kosong = rate default 10%):
+
+| Kode | Produk | Harga | Rate komisi |
+|---|---|---:|---:|
+| P1 | Validasi Ebook A | Rp100.000 | 10% |
+| P2 | Validasi Template B | Rp99.999 | 12,5% |
+| P3 | Validasi Kelas C | Rp149.999 | kosong (default 10%) |
+| P4 | Validasi Preset D | Rp15.005 | 10% |
+| P5 | Validasi Audio E | Rp10.001 | 15% |
+
+**Afiliator dan tautan**:
+
+| Tautan | Afiliator | Produk tautan |
+|---|---|---|
+| VALAND1 | Andi Validasi | P1 (Validasi Ebook A) |
+| VALAND0 | Andi Validasi | Tautan umum (semua produk) |
+| VALBEL2 | Bela Validasi | P2 (Validasi Template B) |
+| VALBEL4 | Bela Validasi | P4 (Validasi Preset D) |
+| VALCAN5 | Candra Validasi | P5 (Validasi Audio E) |
+| VALDEW1 | Dewi Validasi | P1 (Validasi Ebook A) |
+
+**Kronologi peristiwa** (43 peristiwa, WIB). Pengunjung ditulis sebagai nomor; klik dengan nomor pengunjung sama dalam 10 menit tidak dihitung ulang (aturan anti-duplikat):
+
+| Waktu | Peristiwa | Keterangan |
+|---|---|---|
+| 2026-11-01 00:00:00 | Klik K14 pada VALAND1 (pengunjung 13) |  |
+| 2026-11-01 00:30:00 | Checkout O10: Eka Validasi beli P1 lewat klik K14 |  |
+| 2026-11-15 09:00:00 | Klik K1 pada VALAND1 (pengunjung 01) |  |
+| 2026-11-15 09:05:00 | Klik K2 pada VALAND1 (pengunjung 01) | kunjungan ulang < 10 menit: tidak dihitung |
+| 2026-11-19 20:00:00 | Klik K5 pada VALAND0 (pengunjung 04) |  |
+| 2026-11-19 20:10:00 | Checkout O3: Gita Validasi beli P3 lewat klik K5 |  |
+| 2026-11-19 20:20:00 | O3 kirim bukti bayar |  |
+| 2026-11-20 08:00:00 | O3 disetujui admin (paid) |  |
+| 2026-11-28 16:00:00 | Klik K13 pada VALDEW1 (pengunjung 12) |  |
+| 2026-11-30 22:00:00 | Klik K9 pada VALBEL4 (pengunjung 08) |  |
+| 2026-11-30 22:10:00 | Checkout O6: Gita Validasi beli P4 lewat klik K9 |  |
+| 2026-11-30 22:20:00 | O6 kirim bukti bayar |  |
+| 2026-11-30 23:59:59 | Klik K7 pada VALBEL2 (pengunjung 06) |  |
+| 2026-12-01 00:00:00 | O6 disetujui admin (paid) |  |
+| 2026-12-01 00:05:00 | Checkout O7: Eka Validasi beli P2 lewat klik K7 |  |
+| 2026-12-01 00:10:00 | O7 kirim bukti bayar |  |
+| 2026-12-01 09:00:00 | O7 ditolak admin | Nominal transfer tidak sesuai. |
+| 2026-12-01 09:30:00 | Klik K3 pada VALAND1 (pengunjung 02) |  |
+| 2026-12-01 09:40:00 | Checkout O1: Eka Validasi beli P1 lewat klik K3 |  |
+| 2026-12-01 09:50:00 | O1 kirim bukti bayar |  |
+| 2026-12-01 10:00:00 | O1 disetujui admin (paid) |  |
+| 2026-12-02 09:00:00 | Checkout O8: Fajar Validasi beli P1 lewat klik K13 |  |
+| 2026-12-02 09:30:00 | O8 kirim bukti bayar |  |
+| 2026-12-02 10:00:00 | O8 disetujui admin (paid) |  |
+| 2026-12-02 11:00:00 | Klik K10 pada VALCAN5 (pengunjung 09) |  |
+| 2026-12-02 11:20:00 | Klik K15 pada VALCAN5 (pengunjung 09) | pengunjung sama, 20 menit kemudian: dihitung |
+| 2026-12-03 08:00:00 | Klik K4 pada VALAND1 (pengunjung 03) |  |
+| 2026-12-03 08:10:00 | Checkout O2: Fajar Validasi beli P1 lewat klik K4 |  |
+| 2026-12-03 08:20:00 | O2 kirim bukti bayar |  |
+| 2026-12-03 09:00:00 | O2 disetujui admin (paid) |  |
+| 2026-12-04 10:00:00 | Klik K6 pada VALAND0 (pengunjung 05) |  |
+| 2026-12-04 10:05:00 | Checkout O4: Eka Validasi beli P5 lewat klik K6 |  |
+| 2026-12-04 10:30:00 | O4 disetujui admin (paid) |  |
+| 2026-12-05 11:00:00 | Klik K11 pada VALCAN5 (pengunjung 10) |  |
+| 2026-12-05 15:00:00 | O2 dibatalkan admin | Customer meminta pengembalian dana. |
+| 2026-12-06 10:00:00 | Checkout O9: Gita Validasi beli P1 tanpa tautan (organik) |  |
+| 2026-12-06 10:30:00 | O9 kirim bukti bayar |  |
+| 2026-12-06 11:00:00 | O9 disetujui admin (paid) |  |
+| 2026-12-08 11:00:00 | Klik K12 pada VALCAN5 (pengunjung 11) |  |
+| 2026-12-09 14:00:00 | Klik K8 pada VALBEL2 (pengunjung 07) |  |
+| 2026-12-09 14:10:00 | Checkout O5: Fajar Validasi beli P2 lewat klik K8 |  |
+| 2026-12-09 14:20:00 | O5 kirim bukti bayar |  |
+| 2026-12-10 23:59:59 | O5 disetujui admin (paid) |  |
+
+### 2.3 Hitungan manual komisi per order
+
+Rumus: komisi = nominal order x rate, dibulatkan ke rupiah terdekat (0,5 ke atas). Komisi hanya untuk order yang disetujui (paid) dan beratribusi; bila order dibatalkan setelah paid, komisinya berstatus batal.
+
+| Order | Tautan | Status akhir | Hitungan manual | Komisi manual | Komisi sistem | Selisih |
+|---|---|---|---|---:|---:|---:|
+| O1 | VALAND1 | paid | 100.000 x 10% = 10.000 | Rp10.000 | Rp10.000 | 0 |
+| O2 | VALAND1 | cancelled | 100.000 x 10% = 10.000, lalu batal | Rp10.000 (batal) | Rp10.000 (batal) | 0 |
+| O3 | VALAND0 | paid | 149.999 x 10% (default) = 14.999,9 -> 15.000 | Rp15.000 | Rp15.000 | 0 |
+| O4 | VALAND0 | paid | 10.001 x 15% = 1.500,15 -> 1.500 | Rp1.500 | Rp1.500 | 0 |
+| O5 | VALBEL2 | paid | 99.999 x 12,5% = 12.499,875 -> 12.500 | Rp12.500 | Rp12.500 | 0 |
+| O6 | VALBEL4 | paid | 15.005 x 10% = 1.500,5 -> 1.501 | Rp1.501 | Rp1.501 | 0 |
+| O7 | VALBEL2 | rejected | ditolak: tidak ada komisi | tidak ada | tidak ada | 0 |
+| O8 | VALDEW1 | paid | 100.000 x 10% = 10.000 | Rp10.000 | Rp10.000 | 0 |
+| O9 | – | paid | tanpa afiliator: tidak ada komisi | tidak ada | tidak ada | 0 |
+| O10 | VALAND1 | pending | belum dibayar: tidak ada komisi | tidak ada | tidak ada | 0 |
+
+Saldo siap cair (komisi aktif sepanjang waktu, belum ada pencairan): Andi Validasi Rp26.500, Bela Validasi Rp14.001, Candra Validasi Rp0, Dewi Validasi Rp10.000. Sistem: sama (0 selisih).
+
+### 2.4 Hitungan manual rekap per periode vs keluaran sistem
+
+Keluaran sistem diambil dari halaman Performa Afiliasi (admin) dan dashboard tiap afiliator (lewat HTTP pada test). Isi sel: nilai manual; tanda ✔ berarti nilai sistem sama persis. Conversion = pembelian / klik x 100 dibulatkan 2 desimal; klik 0 ditulis 0,00% walau ada pembelian.
+
+**R1 · 1-11 Des 2026 (tanggal bebas)** (2026-12-01 s.d. 2026-12-11)
+
+| Baris | Klik | Pembelian | Conversion | Omzet | Komisi aktif | Komisi batal | Sistem |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Total | 8 | 5 | 62,50% | Rp325.005 | Rp35.501 | Rp10.000 | ✔ sama |
+| Andi Validasi | 3 | 2 | 66,67% | Rp110.001 | Rp11.500 | Rp10.000 | ✔ sama |
+| Bela Validasi | 1 | 2 | 200,00% | Rp115.004 | Rp14.001 | Rp0 | ✔ sama |
+| Candra Validasi | 4 | 0 | 0,00% | Rp0 | Rp0 | Rp0 | ✔ sama |
+| Dewi Validasi | 0 | 1 | 0,00% | Rp100.000 | Rp10.000 | Rp0 | ✔ sama |
+
+**R2 · 30 hari terakhir (preset, hari ini 11 Des 2026 = 12 Nov - 11 Des)** (preset 30 hari)
+
+| Baris | Klik | Pembelian | Conversion | Omzet | Komisi aktif | Komisi batal | Sistem |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Total | 13 | 6 | 46,15% | Rp475.004 | Rp50.501 | Rp10.000 | ✔ sama |
+| Andi Validasi | 5 | 3 | 60,00% | Rp260.000 | Rp26.500 | Rp10.000 | ✔ sama |
+| Bela Validasi | 3 | 2 | 66,67% | Rp115.004 | Rp14.001 | Rp0 | ✔ sama |
+| Candra Validasi | 4 | 0 | 0,00% | Rp0 | Rp0 | Rp0 | ✔ sama |
+| Dewi Validasi | 1 | 1 | 100,00% | Rp100.000 | Rp10.000 | Rp0 | ✔ sama |
+
+**R3 · November 2026 (tanggal bebas)** (2026-11-01 s.d. 2026-11-30)
+
+| Baris | Klik | Pembelian | Conversion | Omzet | Komisi aktif | Komisi batal | Sistem |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Total | 6 | 1 | 16,67% | Rp149.999 | Rp15.000 | Rp0 | ✔ sama |
+| Andi Validasi | 3 | 1 | 33,33% | Rp149.999 | Rp15.000 | Rp0 | ✔ sama |
+| Bela Validasi | 2 | 0 | 0,00% | Rp0 | Rp0 | Rp0 | ✔ sama |
+| Candra Validasi | 0 | 0 | 0,00% | Rp0 | Rp0 | Rp0 | ✔ sama |
+| Dewi Validasi | 1 | 0 | 0,00% | Rp0 | Rp0 | Rp0 | ✔ sama |
+
+**R4 · 1 Des 2026 saja (batas tepat 00:00:00)** (2026-12-01 s.d. 2026-12-01)
+
+| Baris | Klik | Pembelian | Conversion | Omzet | Komisi aktif | Komisi batal | Sistem |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Total | 1 | 2 | 200,00% | Rp115.005 | Rp11.501 | Rp0 | ✔ sama |
+| Andi Validasi | 1 | 1 | 100,00% | Rp100.000 | Rp10.000 | Rp0 | ✔ sama |
+| Bela Validasi | 0 | 1 | 0,00% | Rp15.005 | Rp1.501 | Rp0 | ✔ sama |
+| Candra Validasi | 0 | 0 | 0,00% | Rp0 | Rp0 | Rp0 | ✔ sama |
+| Dewi Validasi | 0 | 0 | 0,00% | Rp0 | Rp0 | Rp0 | ✔ sama |
+
+**R5 · Januari 2020 (tanpa data)** (2020-01-01 s.d. 2020-01-31)
+
+| Baris | Klik | Pembelian | Conversion | Omzet | Komisi aktif | Komisi batal | Sistem |
+|---|---:|---:|---:|---:|---:|---:|---|
+| Total | 0 | 0 | 0,00% | Rp0 | Rp0 | Rp0 | ✔ sama |
+| Andi Validasi | 0 | 0 | 0,00% | Rp0 | Rp0 | Rp0 | ✔ sama |
+| Bela Validasi | 0 | 0 | 0,00% | Rp0 | Rp0 | Rp0 | ✔ sama |
+| Candra Validasi | 0 | 0 | 0,00% | Rp0 | Rp0 | Rp0 | ✔ sama |
+| Dewi Validasi | 0 | 0 | 0,00% | Rp0 | Rp0 | Rp0 | ✔ sama |
+
+### 2.5 Laporan selisih
+
+| Bagian | Baris dibandingkan | Angka dibandingkan | Baris berselisih |
+|---|---:|---:|---:|
+| Komisi per order (status, tautan, nominal, rate, status komisi) | 10 | 50 | 0 |
+| Admin · total per periode | 5 | 30 | 0 |
+| Admin · per afiliator | 20 | 120 | 0 |
+| Admin · per produk | 25 | 150 | 0 |
+| Dashboard afiliator · kartu | 20 | 120 | 0 |
+| Dashboard afiliator · per tautan | 30 | 180 | 0 |
+| Saldo siap cair | 4 | 4 | 0 |
+| **Jumlah** | **114** | **654** | **0** |
+
+Tidak ada selisih: 654 angka dari 114 baris perbandingan sama persis antara hitungan manual dan keluaran sistem, baik di SQLite maupun MySQL 8.4.3 (laporan kedua database identik). Karena tidak ada selisih, T13 tidak memerlukan perbaikan kode; temuan definisi/tampilan dari T12 (bagian 1.5) tetap dikerjakan di T14.
+
+Pengecekan tambahan lewat tampilan: dataset dimuat ke database MySQL terpisah (`afiliasi_validasi`), aplikasi dijalankan dengan `php artisan serve`, lalu HTML halaman Performa Afiliasi (admin) dan dashboard keempat afiliator untuk R1–R5 diambil dan angkanya dibaca ulang dari tabel serta kartu. Hasil: **448 angka di HTML sama dengan hitungan manual, 0 selisih** (termasuk format `200,00%` dan `Rp 14.001`). Database tersebut dihapus setelah pengecekan.
+
+### 2.6 Bukti test menangkap kesalahan (uji mutasi)
+
+| Kerusakan yang disisipkan sementara | Hasil test |
+|---|---|
+| Komisi dibulatkan ke bawah (tanpa pembulatan ke rupiah terdekat) | gagal (1/5 lulus), contoh O3 |
+| Batas akhir rentang tanggal bebas menjadi awal hari (23:59:59 hilang) | gagal (4/5 lulus), contoh R3 |
+| Anti-duplikat klik dimatikan | gagal (3/5 lulus): 15 klik, seharusnya 14 |
+| Nominal order dibulatkan ke ribuan sebelum dihitung komisinya | gagal (1/5 lulus), contoh O6 |
+
+### 2.7 Cara mengulang
+
+```bash
+# Test otomatis (ikut dalam seluruh test)
+php vendor/bin/phpunit --filter ValidationDatasetTest
+
+# Laporan perbandingan baris per baris (JSON Lines) untuk memperbarui tabel di atas
+VALIDATION_REPORT=storage/logs/validasi.jsonl php vendor/bin/phpunit --filter ValidationDatasetTest
+
+# Memuat dataset ke database MySQL terpisah agar tidak tercampur data demo
+mysql -uroot -e "CREATE DATABASE afiliasi_validasi"
+DB_DATABASE=afiliasi_validasi php artisan migrate
+DB_DATABASE=afiliasi_validasi php artisan db:seed --class=ValidationDatasetSeeder
+DB_DATABASE=afiliasi_validasi php artisan serve --port=8001
+# Login admin@validasi.test / password, buka Performa Afiliasi dengan rentang 01–11 Des 2026
+```

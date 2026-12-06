@@ -150,3 +150,11 @@ Diuji ulang: 234 test di SQLite (urutan normal dan acak) dan MySQL 8.4.3, siklus
 - Test memakai `DatabaseSeeder` + `FlowSampleSeeder` dengan `mt_srand` dan `travelTo` tetap agar hasil bisa diulang, plus data tepat di batas rentang.
 - Cek langsung di `afiliasi_db` memakai angka **yang tampil di HTML** (bukan data view) agar format dan pembulatan ikut teruji. Skrip cek berada di luar repo (butuh server berjalan dan akun MySQL lokal); query-nya dicatat di `docs/VALIDASI.md` 1.1 agar bisa diulang.
 - Temuan T12-1 sampai T12-3 tidak menimbulkan selisih angka saat ini, jadi tidak langsung diubah di T12 (lingkup T12 adalah pengecekan); perbaikannya dijadwalkan di T14 sesuai TASKS.
+
+## 19. Validasi Akurasi Komisi dan Rekap (T13, 11 Des 2026)
+- Dataset uji ditulis sebagai **data** (`database/seeders/data/validation-dataset.json`), bukan kode, dan hasil hitung manual disimpan terpisah di `tests/Fixtures/validation-expected.json`. Angka manual dihitung dari aturan bisnis (PRD, kamus metrik T8), tidak memakai keluaran sistem, agar test benar-benar membandingkan dua jalur.
+- `ValidationDatasetSeeder` memutar ulang kejadian lewat layanan yang sama dengan aplikasi (`ReferralTracker::recordClick`, `Order::create`, `OrderStatusService::transition`) dengan `Carbon::setTestNow` per kejadian, jadi anti-duplikat klik, atribusi, `paid_at`, dan komisi dihasilkan oleh kode asli. Seeder tidak dipasang di `DatabaseSeeder` dan dilewati bila akun validasi sudah ada, supaya tidak mencampur data demo.
+- Kasus yang sengaja dimasukkan: harga ganjil yang menguji pembulatan setengah ke atas (Rp99.999 × 12,5%, Rp15.005 × 10%, Rp10.001 × 15%), produk tanpa rate (pakai default), tautan umum, klik duplikat < 10 menit, order dibatalkan setelah bayar, order ditolak, order tanpa tautan, dan kejadian tepat 00:00:00/23:59:59 di batas rentang.
+- Test memaksa `affiliate.default_commission_rate = 10` agar hasil tidak bergantung pada `.env` mesin.
+- Laporan baris per baris dibuat oleh test yang sama bila `VALIDATION_REPORT` diisi (tanpa variabel itu test tidak menulis file apa pun), sehingga tabel di `docs/VALIDASI.md` berasal dari keluaran nyata, bukan disalin tangan.
+- Tidak ada selisih yang ditemukan, jadi T13 tidak mengubah kode aplikasi.

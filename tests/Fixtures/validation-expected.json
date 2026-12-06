@@ -1,0 +1,151 @@
+{
+    "description": "Jawaban T13 yang DIHITUNG MANUAL dari database/seeders/data/validation-dataset.json (bukan keluaran sistem). Urutan angka rekap: [klik, pembelian, conversion %, omzet, komisi aktif, komisi batal]. Rincian perhitungan di docs/VALIDASI.md bagian 2.",
+    "today": "2026-12-11 12:00:00",
+    "default_commission_rate": 10,
+    "counts": {"visits": 15, "clicks": 14, "orders": 10, "commissions": 7},
+    "orders": {
+        "O1": {"status": "paid", "link": "VALAND1", "commission": 10000, "rate": "10.00", "commission_status": "approved", "calc": "100.000 x 10% = 10.000"},
+        "O2": {"status": "cancelled", "link": "VALAND1", "commission": 10000, "rate": "10.00", "commission_status": "cancelled", "calc": "100.000 x 10% = 10.000, lalu batal"},
+        "O3": {"status": "paid", "link": "VALAND0", "commission": 15000, "rate": "10.00", "commission_status": "approved", "calc": "149.999 x 10% (default) = 14.999,9 -> 15.000"},
+        "O4": {"status": "paid", "link": "VALAND0", "commission": 1500, "rate": "15.00", "commission_status": "approved", "calc": "10.001 x 15% = 1.500,15 -> 1.500"},
+        "O5": {"status": "paid", "link": "VALBEL2", "commission": 12500, "rate": "12.50", "commission_status": "approved", "calc": "99.999 x 12,5% = 12.499,875 -> 12.500"},
+        "O6": {"status": "paid", "link": "VALBEL4", "commission": 1501, "rate": "10.00", "commission_status": "approved", "calc": "15.005 x 10% = 1.500,5 -> 1.501"},
+        "O7": {"status": "rejected", "link": "VALBEL2", "commission": null},
+        "O8": {"status": "paid", "link": "VALDEW1", "commission": 10000, "rate": "10.00", "commission_status": "approved", "calc": "100.000 x 10% = 10.000"},
+        "O9": {"status": "paid", "link": null, "commission": null},
+        "O10": {"status": "pending", "link": "VALAND1", "commission": null}
+    },
+    "balances": {"andi": 26500, "bela": 14001, "candra": 0, "dewi": 10000},
+    "periods": {
+        "R1": {
+            "label": "1-11 Des 2026 (tanggal bebas)",
+            "query": {"start": "2026-12-01", "end": "2026-12-11"},
+            "total": [8, 5, 62.5, 325005, 35501, 10000],
+            "affiliates": {
+                "andi": [3, 2, 66.67, 110001, 11500, 10000],
+                "bela": [1, 2, 200.0, 115004, 14001, 0],
+                "candra": [4, 0, 0.0, 0, 0, 0],
+                "dewi": [0, 1, 0.0, 100000, 10000, 0]
+            },
+            "links": {
+                "VALAND1": [2, 1, 50.0, 100000, 10000, 10000],
+                "VALAND0": [1, 1, 100.0, 10001, 1500, 0],
+                "VALBEL2": [1, 1, 100.0, 99999, 12500, 0],
+                "VALBEL4": [0, 1, 0.0, 15005, 1501, 0],
+                "VALCAN5": [4, 0, 0.0, 0, 0, 0],
+                "VALDEW1": [0, 1, 0.0, 100000, 10000, 0]
+            },
+            "products": {
+                "P1": [2, 2, 100.0, 200000, 20000, 10000],
+                "P2": [1, 1, 100.0, 99999, 12500, 0],
+                "P4": [0, 1, 0.0, 15005, 1501, 0],
+                "P5": [4, 0, 0.0, 0, 0, 0],
+                "general": [1, 1, 100.0, 10001, 1500, 0]
+            }
+        },
+        "R2": {
+            "label": "30 hari terakhir (preset, hari ini 11 Des 2026 = 12 Nov - 11 Des)",
+            "query": {"preset": "30d"},
+            "total": [13, 6, 46.15, 475004, 50501, 10000],
+            "affiliates": {
+                "andi": [5, 3, 60.0, 260000, 26500, 10000],
+                "bela": [3, 2, 66.67, 115004, 14001, 0],
+                "candra": [4, 0, 0.0, 0, 0, 0],
+                "dewi": [1, 1, 100.0, 100000, 10000, 0]
+            },
+            "links": {
+                "VALAND1": [3, 1, 33.33, 100000, 10000, 10000],
+                "VALAND0": [2, 2, 100.0, 160000, 16500, 0],
+                "VALBEL2": [2, 1, 50.0, 99999, 12500, 0],
+                "VALBEL4": [1, 1, 100.0, 15005, 1501, 0],
+                "VALCAN5": [4, 0, 0.0, 0, 0, 0],
+                "VALDEW1": [1, 1, 100.0, 100000, 10000, 0]
+            },
+            "products": {
+                "P1": [4, 2, 50.0, 200000, 20000, 10000],
+                "P2": [2, 1, 50.0, 99999, 12500, 0],
+                "P4": [1, 1, 100.0, 15005, 1501, 0],
+                "P5": [4, 0, 0.0, 0, 0, 0],
+                "general": [2, 2, 100.0, 160000, 16500, 0]
+            }
+        },
+        "R3": {
+            "label": "November 2026 (tanggal bebas)",
+            "query": {"start": "2026-11-01", "end": "2026-11-30"},
+            "total": [6, 1, 16.67, 149999, 15000, 0],
+            "affiliates": {
+                "andi": [3, 1, 33.33, 149999, 15000, 0],
+                "bela": [2, 0, 0.0, 0, 0, 0],
+                "candra": [0, 0, 0.0, 0, 0, 0],
+                "dewi": [1, 0, 0.0, 0, 0, 0]
+            },
+            "links": {
+                "VALAND1": [2, 0, 0.0, 0, 0, 0],
+                "VALAND0": [1, 1, 100.0, 149999, 15000, 0],
+                "VALBEL2": [1, 0, 0.0, 0, 0, 0],
+                "VALBEL4": [1, 0, 0.0, 0, 0, 0],
+                "VALCAN5": [0, 0, 0.0, 0, 0, 0],
+                "VALDEW1": [1, 0, 0.0, 0, 0, 0]
+            },
+            "products": {
+                "P1": [3, 0, 0.0, 0, 0, 0],
+                "P2": [1, 0, 0.0, 0, 0, 0],
+                "P4": [1, 0, 0.0, 0, 0, 0],
+                "P5": [0, 0, 0.0, 0, 0, 0],
+                "general": [1, 1, 100.0, 149999, 15000, 0]
+            }
+        },
+        "R4": {
+            "label": "1 Des 2026 saja (batas tepat 00:00:00)",
+            "query": {"start": "2026-12-01", "end": "2026-12-01"},
+            "total": [1, 2, 200.0, 115005, 11501, 0],
+            "affiliates": {
+                "andi": [1, 1, 100.0, 100000, 10000, 0],
+                "bela": [0, 1, 0.0, 15005, 1501, 0],
+                "candra": [0, 0, 0.0, 0, 0, 0],
+                "dewi": [0, 0, 0.0, 0, 0, 0]
+            },
+            "links": {
+                "VALAND1": [1, 1, 100.0, 100000, 10000, 0],
+                "VALAND0": [0, 0, 0.0, 0, 0, 0],
+                "VALBEL2": [0, 0, 0.0, 0, 0, 0],
+                "VALBEL4": [0, 1, 0.0, 15005, 1501, 0],
+                "VALCAN5": [0, 0, 0.0, 0, 0, 0],
+                "VALDEW1": [0, 0, 0.0, 0, 0, 0]
+            },
+            "products": {
+                "P1": [1, 1, 100.0, 100000, 10000, 0],
+                "P2": [0, 0, 0.0, 0, 0, 0],
+                "P4": [0, 1, 0.0, 15005, 1501, 0],
+                "P5": [0, 0, 0.0, 0, 0, 0],
+                "general": [0, 0, 0.0, 0, 0, 0]
+            }
+        },
+        "R5": {
+            "label": "Januari 2020 (tanpa data)",
+            "query": {"start": "2020-01-01", "end": "2020-01-31"},
+            "total": [0, 0, 0.0, 0, 0, 0],
+            "affiliates": {
+                "andi": [0, 0, 0.0, 0, 0, 0],
+                "bela": [0, 0, 0.0, 0, 0, 0],
+                "candra": [0, 0, 0.0, 0, 0, 0],
+                "dewi": [0, 0, 0.0, 0, 0, 0]
+            },
+            "links": {
+                "VALAND1": [0, 0, 0.0, 0, 0, 0],
+                "VALAND0": [0, 0, 0.0, 0, 0, 0],
+                "VALBEL2": [0, 0, 0.0, 0, 0, 0],
+                "VALBEL4": [0, 0, 0.0, 0, 0, 0],
+                "VALCAN5": [0, 0, 0.0, 0, 0, 0],
+                "VALDEW1": [0, 0, 0.0, 0, 0, 0]
+            },
+            "products": {
+                "P1": [0, 0, 0.0, 0, 0, 0],
+                "P2": [0, 0, 0.0, 0, 0, 0],
+                "P4": [0, 0, 0.0, 0, 0, 0],
+                "P5": [0, 0, 0.0, 0, 0, 0],
+                "general": [0, 0, 0.0, 0, 0, 0]
+            }
+        }
+    }
+}
