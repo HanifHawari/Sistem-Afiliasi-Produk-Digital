@@ -1,5 +1,5 @@
 @php
-    $conversion = $affiliate->referral_clicks_count ? $affiliate->sales_count / $affiliate->referral_clicks_count * 100 : 0;
+    $conversion = \App\Services\Report\AffiliatePerformance::conversionRate((int) $affiliate->sales_count, (int) $affiliate->referral_clicks_count);
     $balance = (int) $affiliate->earned - (int) $affiliate->withdrawn;
     $profile = $affiliate->affiliateProfile;
 @endphp
@@ -65,7 +65,7 @@
                                     </td>
                                     <td class="whitespace-nowrap">{{ number_format($link->clicks_count, 0, ',', '.') }}</td>
                                     <td class="whitespace-nowrap">{{ $link->sales_count }}</td>
-                                    <td class="whitespace-nowrap">{{ $link->clicks_count ? number_format($link->sales_count / $link->clicks_count * 100, 1, ',', '.') : '0' }}%</td>
+                                    <td class="whitespace-nowrap">{{ number_format(\App\Services\Report\AffiliatePerformance::conversionRate((int) $link->sales_count, (int) $link->clicks_count), 1, ',', '.') }}%</td>
                                     <td class="whitespace-nowrap font-bold text-slate-900">{{ rupiah($link->revenue) }}</td>
                                 </tr>
                             @empty

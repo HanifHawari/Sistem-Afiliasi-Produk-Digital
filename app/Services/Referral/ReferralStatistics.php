@@ -6,6 +6,7 @@ use App\Enums\CommissionStatus;
 use App\Enums\OrderStatus;
 use App\Models\User;
 use App\Services\Commission\CommissionService;
+use App\Services\Report\AffiliatePerformance;
 use Illuminate\Database\Eloquent\Collection;
 
 class ReferralStatistics
@@ -27,7 +28,7 @@ class ReferralStatistics
             'clicks' => $clicks,
             'orders' => $affiliate->referralOrders()->count(),
             'paid_orders' => $paidCount,
-            'conversion_rate' => $clicks > 0 ? round($paidCount / $clicks * 100, 2) : 0.0,
+            'conversion_rate' => AffiliatePerformance::conversionRate($paidCount, $clicks),
             'revenue' => (int) $paidOrders->sum('amount'),
             'commission' => (int) $affiliate->commissions()->where('status', CommissionStatus::Approved)->sum('amount'),
             'balance' => $this->commissions->balanceFor($affiliate),
@@ -41,8 +42,7 @@ class ReferralStatistics
             ->withCount(['clicks', 'orders', 'orders as paid_orders_count' => fn ($query) => $query->where('status', OrderStatus::Paid)])
             ->orderBy('id')->get()
             ->each(function ($link) {
-                $link->setAttribute('conversion_rate', $link->clicks_count > 0
-                    ? round($link->paid_orders_count / $link->clicks_count * 100, 2) : 0.0);
+                $link->setAttribute('conversion_rate', AffiliatePerformance::conversionRate($link->paid_orders_count, $link->clicks_count));
             });
     }
 }

@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Product;
 use App\Models\ReferralLink;
 use App\Services\Referral\ReferralStatistics;
+use App\Services\Report\AffiliatePerformance;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -57,14 +58,9 @@ class LinkController extends Controller
 
         $links = $linksQuery->paginate(10)->withQueryString();
 
-        // 4. Hitung Conversion Rate per Link (paid_orders_count / clicks_count * 100, 2 desimal)
+        // 4. Conversion Rate per Link memakai rumus bersama rekap (keputusan K6)
         $links->getCollection()->each(function (ReferralLink $link) {
-            $link->setAttribute(
-                'conversion_rate',
-                $link->clicks_count > 0
-                    ? round(($link->paid_orders_count / $link->clicks_count) * 100, 2)
-                    : 0.0
-            );
+            $link->setAttribute('conversion_rate', AffiliatePerformance::conversionRate($link->paid_orders_count, $link->clicks_count));
         });
 
         // 5. Data Quick Link Generator: Produk aktif yang belum memiliki referral link untuk afiliator ini
