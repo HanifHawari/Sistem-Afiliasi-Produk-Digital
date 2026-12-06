@@ -57,13 +57,16 @@
     </x-page-header>
 
     {{-- Filter periode --}}
-    <form method="GET" action="{{ route('admin.reports.index') }}" class="toolbar">
+    {{-- Tata letak sama dengan partials/period-filter: tombol turun di HP, toolbar boleh pindah baris. --}}
+    <form method="GET" action="{{ route('admin.reports.index') }}" class="toolbar lg:flex-wrap">
         <x-filter-menu :items="$filterItems" />
-        <div class="flex w-full items-center gap-2 sm:w-auto lg:ml-auto">
-            <input type="date" name="start" value="{{ $start->toDateString() }}" aria-label="Tanggal mulai" class="input min-w-0 flex-1 lg:w-40">
-            <span class="text-slate-400">–</span>
-            <input type="date" name="end" value="{{ $end->toDateString() }}" aria-label="Tanggal akhir" class="input min-w-0 flex-1 lg:w-40">
-            <button @class(['btn btn-sm py-2.5', 'bg-blue-600 text-white' => $preset === 'custom', 'border border-slate-200 bg-white text-slate-800 hover:bg-slate-50' => $preset !== 'custom'])>Terapkan</button>
+        <div class="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
+            <div class="flex w-full items-center gap-2 sm:w-auto">
+                <input type="date" name="start" value="{{ $start->toDateString() }}" aria-label="Tanggal mulai" class="input min-w-0 flex-1 sm:w-40 sm:flex-none">
+                <span class="text-slate-400">–</span>
+                <input type="date" name="end" value="{{ $end->toDateString() }}" aria-label="Tanggal akhir" class="input min-w-0 flex-1 sm:w-40 sm:flex-none">
+            </div>
+            <button @class(['btn btn-sm w-full py-2.5 sm:w-auto', 'bg-blue-600 text-white' => $preset === 'custom', 'border border-slate-200 bg-white text-slate-800 hover:bg-slate-50' => $preset !== 'custom'])>Terapkan</button>
         </div>
     </form>
 
