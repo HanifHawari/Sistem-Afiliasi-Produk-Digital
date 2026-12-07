@@ -16,37 +16,82 @@
         </x-slot>
     </x-page-header>
 
-    {{-- ================================================================
-         KARTU STATISTIK — 4 KPI: Klik, Penjualan, Saldo, Total Komisi
-         ================================================================ --}}
+    @php
+        $percent = fn (float $value) => number_format($value, 2, ',', '.').'%';
+        $count = fn (int $value) => number_format($value, 0, ',', '.');
+    @endphp
+
+    @include('partials.period-filter', ['period' => $period, 'route' => 'affiliate.dashboard'])
+
+    {{-- KARTU STATISTIK — ikut filter periode --}}
     <x-stat-grid>
-        {{-- KPI 1: Total Klik Link --}}
-        <x-stat-card
-            label="Total Klik Link"
-            :value="number_format($totalClicks, 0, ',', '.')"
-            caption="Dari semua link referral Anda." />
-
-        {{-- KPI 2: Penjualan Berhasil --}}
-        <x-stat-card
-            label="Penjualan Berhasil"
-            :value="$totalSales.' order'"
-            caption="Order terverifikasi." />
-
-        {{-- KPI 3: Saldo Siap Cair --}}
-        <x-stat-card
-            label="Saldo Siap Cair"
-            :value="rupiah($balance)"
-            caption="Komisi dikurangi pencairan.">
-            <span>Bisa diajukan</span>
-            <a href="{{ route('affiliate.withdrawals.index') }}" class="font-bold text-white hover:underline">Tarik</a>
-        </x-stat-card>
-
-        {{-- KPI 4: Total Komisi --}}
-        <x-stat-card
-            label="Total Komisi"
-            :value="rupiah($totalCommission)"
-            caption="Komisi yang sudah disetujui." />
+        <x-stat-card label="Klik" :value="$count($totals['clicks'])" :caption="'Dari '.$links->count().' tautan referral Anda.'" />
+        <x-stat-card label="Pembelian" :value="$count($totals['purchases']).' order'" caption="Order terverifikasi lewat tautan Anda." />
+        <x-stat-card label="Conversion Rate" :value="$percent($totals['conversion'])" :caption="$count($totals['purchases']).' pembelian ÷ '.$count($totals['clicks']).' klik'" />
+        <x-stat-card label="Komisi Aktif" :value="rupiah($totals['commission'])" :caption="'Komisi batal '.rupiah($totals['commission_void'])" />
     </x-stat-grid>
+
+    {{-- SALDO — sepanjang waktu, tidak ikut filter --}}
+    <section class="card mb-6">
+        <div class="card-body flex flex-wrap items-center justify-between gap-4 pt-5 sm:pt-7">
+            <div>
+                <p class="text-sm font-semibold text-slate-600">Saldo siap cair · sepanjang waktu, tidak ikut filter</p>
+                <p class="tabular mt-1 text-2xl font-bold text-emerald-700">{{ rupiah($balance) }}</p>
+            </div>
+            <a href="{{ route('affiliate.withdrawals.index') }}" class="btn-primary">Tarik Komisi</a>
+        </div>
+    </section>
+
+    {{-- PER TAUTAN — hanya tautan milik akun yang login --}}
+    <section class="card mb-6 overflow-hidden">
+        <div class="card-header">
+            <div>
+                <h2 class="card-title">Per Tautan</h2>
+                <p class="card-subtitle">Performa tiap tautan referral Anda pada periode {{ $period->label() }}.</p>
+            </div>
+            <a href="{{ route('affiliate.links.index') }}" class="card-link">Kelola tautan</a>
+        </div>
+        <div class="relative overflow-x-auto">
+            <table class="data-table ledger">
+                <thead>
+                    <tr>
+                        <th>Kode</th>
+                        <th>Produk</th>
+                        <th class="text-right">Klik</th>
+                        <th class="text-right">Pembelian</th>
+                        <th class="text-right">Conversion</th>
+                        <th class="text-right">Komisi Aktif</th>
+                    </tr>
+                </thead>
+                <tbody class="tabular">
+                    @forelse ($links as $row)
+                        <tr>
+                            <td class="whitespace-nowrap font-mono text-[13px] font-semibold text-slate-800">{{ $row['link']->code }}</td>
+                            <td @class(['min-w-[12rem]', 'font-semibold text-blue-700' => $row['link']->product === null])>{{ $row['label'] }}</td>
+                            <td class="text-right">{{ $count($row['clicks']) }}</td>
+                            <td class="text-right">{{ $count($row['purchases']) }}</td>
+                            <td class="text-right">{{ $percent($row['conversion']) }}</td>
+                            <td class="whitespace-nowrap text-right font-bold text-emerald-700">{{ rupiah($row['commission']) }}</td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="6" class="py-10 text-center text-slate-500">Belum ada tautan referral. Buat dari menu Katalog Produk.</td>
+                        </tr>
+                    @endforelse
+                    @if ($links->isNotEmpty())
+                        <tr class="bg-slate-50 font-bold text-slate-900">
+                            <td>Total</td>
+                            <td></td>
+                            <td class="text-right">{{ $count($totals['clicks']) }}</td>
+                            <td class="text-right">{{ $count($totals['purchases']) }}</td>
+                            <td class="text-right">{{ $percent($totals['conversion']) }}</td>
+                            <td class="whitespace-nowrap text-right">{{ rupiah($totals['commission']) }}</td>
+                        </tr>
+                    @endif
+                </tbody>
+            </table>
+        </div>
+    </section>
 
     {{-- ================================================================
          RIWAYAT PENJUALAN & KOMISI
@@ -129,7 +174,7 @@
 
                                 {{-- Tanggal Transaksi --}}
                                 <td class="whitespace-nowrap text-slate-400">
-                                    {{ $order->created_at->translatedFormat('d M Y, H:i') }} WIB
+                                    {{ ($order->paid_at ?? $order->created_at)->translatedFormat('d M Y, H:i') }} WIB
                                 </td>
 
                                 {{-- Nominal Transaksi --}}

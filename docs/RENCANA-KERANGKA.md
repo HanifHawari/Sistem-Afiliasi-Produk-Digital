@@ -44,6 +44,8 @@ Setelah di-merge ke `develop`, semua anggota menjalankan `git merge origin/devel
 
 Semua nominal uang disimpan dalam Rupiah sebagai bilangan bulat (`bigint`), tanpa desimal.
 
+> **Pembaruan Desember 2026 (fitur data T1–T5):** `referral_links` punya `is_active` dan `product_id` boleh kosong (tautan umum); `orders` ditambah `affiliate_id`, `click_event_id`, `paid_at`, `cancelled_at` dan status `cancelled`; `commissions` ditambah `calculated_at`; tabel baru `order_status_logs`. Status order diubah lewat `OrderStatusService`. Rincian dan alasannya ada di `docs/DECISIONS.md` dan `docs/REFERRAL-INTEGRATION.md`.
+
 | Tabel | Kolom penting |
 |---|---|
 | `users` | name, email, password, phone, `role` (admin / affiliate / customer), `is_active` |
@@ -52,7 +54,7 @@ Semua nominal uang disimpan dalam Rupiah sebagai bilangan bulat (`bigint`), tanp
 | `promo_materials` | product_id, title, type (image / video / text), file_path, caption |
 | `payment_accounts` | type (qris / bank), bank_name, account_number, account_holder, qris_image, is_active |
 | `referral_links` | affiliate_id, product_id, `code` (unik) |
-| `referral_clicks` | referral_link_id, ip_address, user_agent, channel (tiktok / instagram / wa / dll.), clicked_at |
+| `referral_clicks` | referral_link_id, affiliate_id, product_id, visitor_id, ip_hash (bukan IP mentah), user_agent, referrer, channel (tiktok / instagram / wa / dll.), clicked_at, occurred_at |
 | `orders` | invoice_number, customer_id, product_id, referral_link_id (nullable), amount, payment_method (qris / bank_transfer), payment_account_id, payment_proof, `status`, verified_by, verified_at, rejection_note |
 | `commissions` | order_id, affiliate_id, rate, amount, `status` (pending / approved / cancelled) |
 | `withdrawals` | affiliate_id, amount, bank_name, account_number, account_holder, `status`, processed_by, processed_at, transfer_proof, note |
@@ -122,6 +124,12 @@ Jadi kode lama tetap jalan, tapi warnanya ikut berubah.
 | `surface` / `on-surface` | `#f8fafc` / `#0f172a` | latar halaman / teks utama |
 
 Selain token, boleh langsung memakai warna bawaan Tailwind seperti `bg-blue-600`, `text-slate-500`.
+
+**Kolom biru (Desember 2026):** di dashboard (admin & afiliator), sidebar berlatar gradasi `from-blue-700 to-blue-800` dan blok logo di pojok kiri header `bg-blue-700` selebar sidebar (`w-72`, `2xl:w-80`), sehingga membentuk satu kolom biru. Sisa header tetap putih, area konten tetap terang. Navbar toko tetap putih dengan logo & nama biru. Di atas latar biru:
+- logo memakai `<x-application-logo inverse>`, teks `text-white`, teks sekunder `text-blue-200`;
+- menu aktif `<x-sidebar-link>` berupa pil putih (`bg-white text-blue-700`), menu biasa `text-blue-50/90 hover:bg-white/10`;
+- tombol/kartu transparan memakai `bg-white/10 border-white/20`.
+Halaman profil punya banner identitas biru di atas form.
 
 ### Komponen Blade bersama
 | Komponen | Fungsi |

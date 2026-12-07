@@ -15,7 +15,7 @@ use Illuminate\View\View;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
- * Laporan penjualan berdasarkan pembayaran yang sudah diverifikasi (status paid, tanggal verified_at).
+ * Laporan penjualan berdasarkan pembayaran yang sudah diverifikasi (status paid, tanggal paid_at).
  */
 class ReportController extends Controller
 {
@@ -59,7 +59,7 @@ class ReportController extends Controller
 
         $orders = $this->paidOrders($start, $end)
             ->with(['customer', 'product', 'referralLink.affiliate', 'commission', 'paymentAccount'])
-            ->orderBy('verified_at')
+            ->orderBy('paid_at')
             ->get();
 
         $filename = 'laporan-penjualan-'.$start->format('Ymd').'-'.$end->format('Ymd').'.csv';
@@ -73,7 +73,7 @@ class ReportController extends Controller
                 $commission = $this->commissionOf($order);
                 fputcsv($out, [
                     $order->invoice_number,
-                    $order->verified_at?->format('Y-m-d H:i'),
+                    $order->paid_at?->format('Y-m-d H:i'),
                     $this->csvText($order->customer->name),
                     $this->csvText($order->customer->email),
                     $this->csvText($order->product->name),
@@ -155,7 +155,7 @@ class ReportController extends Controller
     {
         return Order::query()
             ->where('status', OrderStatus::Paid)
-            ->whereBetween('verified_at', [$start, $end]);
+            ->whereBetween('paid_at', [$start, $end]);
     }
 
     private function commissionOf(Order $order): int
@@ -192,7 +192,7 @@ class ReportController extends Controller
     {
         $monthly = $start->diffInDays($end) > 62;
         $keyFormat = $monthly ? 'Y-m' : 'Y-m-d';
-        $grouped = $orders->groupBy(fn (Order $o) => $o->verified_at->format($keyFormat));
+        $grouped = $orders->groupBy(fn (Order $o) => $o->paid_at->format($keyFormat));
 
         $period = CarbonPeriod::create($monthly ? $start->startOfMonth() : $start, $monthly ? '1 month' : '1 day', $end);
 

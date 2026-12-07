@@ -19,6 +19,7 @@
     <x-slot name="nav">
         <x-sidebar-heading>Ringkasan</x-sidebar-heading>
         <x-sidebar-link :href="route('admin.dashboard')" icon="home" :active="request()->routeIs('admin.dashboard')">Dashboard</x-sidebar-link>
+        <x-sidebar-link :href="route('admin.performance.index')" icon="monitoring" :active="request()->routeIs('admin.performance.*')">Performa Afiliasi</x-sidebar-link>
         <x-sidebar-link :href="route('admin.reports.index')" icon="bar_chart" :active="request()->routeIs('admin.reports.*')">Laporan Penjualan</x-sidebar-link>
 
         <x-sidebar-heading>Transaksi</x-sidebar-heading>
@@ -33,9 +34,9 @@
 
     <x-slot name="sidebarFooter">
         <a href="{{ route('admin.orders.index', ['status' => 'waiting_verification']) }}"
-           class="block rounded-xl border border-blue-100 bg-blue-50/40 px-4 py-4 transition hover:bg-blue-50">
-            <p class="text-sm font-semibold text-slate-800">Perlu Tindakan</p>
-            <p class="mt-1 text-xs text-blue-600">
+           class="block rounded-xl border border-white/15 bg-white/10 px-4 py-4 transition hover:bg-white/15">
+            <p class="text-sm font-semibold text-white">Perlu Tindakan</p>
+            <p class="mt-1 text-xs text-blue-100">
                 @if ($pendingOrders + $pendingWithdrawals > 0)
                     {{ $pendingOrders }} pembayaran &bull; {{ $pendingWithdrawals }} pencairan
                 @else

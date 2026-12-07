@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\PaymentMethod;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\ReferralClick;
 use App\Models\ReferralLink;
 use App\Models\User;
 use App\Models\Withdrawal;
@@ -141,6 +142,15 @@ class AuditFixesTest extends TestCase
         foreach (ReferralLink::withCount('clicks')->withCount(['orders as paid_count' => fn ($q) => $q->where('status', 'paid')])->get() as $link) {
             $this->assertLessThanOrEqual($link->clicks_count, $link->paid_count, "Link {$link->code}: penjualan melebihi klik");
         }
+        // Seeder memakai WithoutModelEvents, jadi kolom turunan harus diisi eksplisit agar rekap per afiliator/produk benar
+        $this->assertSame(0, ReferralClick::whereNull('affiliate_id')->count(), 'Klik contoh tanpa affiliate_id');
+        $this->assertSame(0, ReferralClick::whereNull('occurred_at')->count(), 'Klik contoh tanpa occurred_at');
+        foreach (ReferralClick::with('referralLink')->get() as $click) {
+            $this->assertSame($click->referralLink->affiliate_id, $click->affiliate_id);
+            $this->assertSame($click->referralLink->product_id, $click->product_id);
+        }
+        $this->assertSame(0, Order::whereNotNull('referral_link_id')->whereNull('affiliate_id')->count(), 'Order contoh tanpa affiliate_id');
+
         $this->assertGreaterThanOrEqual(50000, Withdrawal::min('amount'));
         foreach (User::where('role', 'affiliate')->get() as $affiliate) {
             $this->assertGreaterThanOrEqual(0, app(CommissionService::class)->balanceFor($affiliate), "Saldo {$affiliate->email} negatif");

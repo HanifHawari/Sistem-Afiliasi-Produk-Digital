@@ -2,53 +2,43 @@
 
 namespace App\Http\Controllers\Affiliate;
 
-use App\Enums\CommissionStatus;
 use App\Enums\OrderStatus;
 use App\Http\Controllers\Controller;
 use App\Services\Commission\CommissionService;
+use App\Services\Report\AffiliatePerformance;
+use App\Services\Report\ReportPeriod;
+use Illuminate\Http\Request;
 use Illuminate\View\View;
 
+/**
+ * Dashboard afiliator (PRD 6.7, T11). Semua angka diambil dari afiliator yang login; tidak ada
+ * parameter URL yang dapat menunjuk afiliator lain.
+ */
 class DashboardController extends Controller
 {
     public function __construct(
         private readonly CommissionService $commissionService,
+        private readonly AffiliatePerformance $performance,
     ) {}
 
-    public function __invoke(): View
+    public function __invoke(Request $request): View
     {
-        $user = auth()->user();
+        $user = $request->user();
+        $period = ReportPeriod::fromRequest($request);
 
-        // 1. Total Klik — semua klik dari referral link milik afiliator ini
-        $totalClicks = $user->referralClicks()->count();
-
-        // 2. Total Penjualan — order berstatus Paid yang datang dari referral afiliator
-        $totalSales = $user->referralOrders()
-            ->where('status', OrderStatus::Paid)
-            ->count();
-
-        // 3. Saldo Siap Cair — wajib pakai CommissionService, jangan duplikasi rumus
-        $balance = $this->commissionService->balanceFor($user);
-
-        // 4. Total Komisi — akumulasi nominal komisi berstatus Approved
-        $totalCommission = $user->commissions()
-            ->where('status', CommissionStatus::Approved)
-            ->sum('amount');
-
-        // 5. Riwayat Penjualan — 5 order referral terbaru berstatus Paid
-        //    Eager load untuk mencegah N+1: customer (nama pembeli), product (nama produk), commission (nominal komisi)
-        $recentSales = $user->referralOrders()
-            ->with(['customer', 'product', 'commission'])
-            ->where('status', OrderStatus::Paid)
-            ->latest()
-            ->limit(5)
-            ->get();
-
-        return view('affiliate.dashboard', compact(
-            'totalClicks',
-            'totalSales',
-            'balance',
-            'totalCommission',
-            'recentSales',
-        ));
+        return view('affiliate.dashboard', [
+            'period' => $period,
+            'totals' => $this->performance->totals($period, $user->id),
+            'links' => $this->performance->byLink($period, $user->id),
+            // Saldo tidak ikut filter: rumusnya hanya di CommissionService.
+            'balance' => $this->commissionService->balanceFor($user),
+            // 5 penjualan berhasil terbaru (sepanjang waktu); eager load mencegah N+1.
+            'recentSales' => $user->referralOrders()
+                ->with(['customer', 'product', 'commission'])
+                ->where('status', OrderStatus::Paid)
+                ->latest('paid_at')
+                ->limit(5)
+                ->get(),
+        ]);
     }
 }

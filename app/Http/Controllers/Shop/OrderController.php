@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\Shop;
 
 use App\Enums\OrderStatus;
+use App\Exceptions\InvalidOrderTransition;
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Services\Order\OrderStatusService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -21,7 +23,9 @@ class OrderController extends Controller
         $orders = $request->user()
             ->orders()
             ->with(['product', 'paymentAccount'])
+            // id sebagai urutan kedua: order yang dibuat pada detik yang sama tetap terbaru dulu.
             ->latest()
+            ->latest('id')
             ->paginate(10)
             ->withQueryString();
 
@@ -47,7 +51,7 @@ class OrderController extends Controller
     {
         abort_unless((int) $order->customer_id === (int) $request->user()->id, 403);
 
-        if ($order->isPaid()) {
+        if ($order->isPaid() || $order->status === OrderStatus::Cancelled) {
             return redirect()->route('shop.orders.show', $order);
         }
 
@@ -59,7 +63,7 @@ class OrderController extends Controller
     /**
      * Unggah bukti pembayaran oleh customer.
      */
-    public function uploadProof(Request $request, Order $order): RedirectResponse
+    public function uploadProof(Request $request, Order $order, OrderStatusService $statuses): RedirectResponse
     {
         abort_unless((int) $order->customer_id === (int) $request->user()->id, 403);
         abort_unless(in_array($order->status, [OrderStatus::Pending, OrderStatus::Rejected], true), 403);
@@ -77,16 +81,20 @@ class OrderController extends Controller
         ]);
 
         $newPath = $request->file('payment_proof')->store('payment-proofs', 'local');
+        $oldPath = $order->payment_proof;
 
-        if ($order->payment_proof && Storage::disk('local')->exists($order->payment_proof)) {
-            Storage::disk('local')->delete($order->payment_proof);
+        try {
+            $statuses->transition($order, OrderStatus::WaitingVerification, $request->user(), ['payment_proof' => $newPath]);
+        } catch (InvalidOrderTransition) {
+            // Status berubah di antara pengecekan dan penyimpanan (mis. admin membatalkan).
+            Storage::disk('local')->delete($newPath);
+            abort(403);
         }
 
-        $order->update([
-            'payment_proof' => $newPath,
-            'status' => OrderStatus::WaitingVerification,
-            'rejection_note' => null,
-        ]);
+        // Bukti lama baru dihapus setelah status tersimpan, supaya tidak hilang bila transisi gagal.
+        if ($oldPath && Storage::disk('local')->exists($oldPath)) {
+            Storage::disk('local')->delete($oldPath);
+        }
 
         return redirect()
             ->route('shop.orders.show', $order)

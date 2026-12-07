@@ -10,6 +10,10 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['name', 'slug', 'category', 'description', 'price', 'commission_rate', 'thumbnail', 'file_path', 'is_active'])]
 class Product extends Model
 {
+    protected $attributes = [
+        'is_active' => true,
+    ];
+
     protected function casts(): array
     {
         return [
@@ -34,7 +38,21 @@ class Product extends Model
      */
     public function commissionAmount(): int
     {
-        return (int) round($this->price * $this->commission_rate / 100);
+        return Commission::calculateAmount((int) $this->price, $this->effectiveCommissionRate());
+    }
+
+    /**
+     * Rate komisi produk (persen, 2 desimal); fallback ke rate default global bila produk tidak menetapkan.
+     */
+    public function effectiveCommissionRate(): string
+    {
+        return $this->commission_rate
+            ?? number_format((float) config('affiliate.default_commission_rate', 10), 2, '.', '');
+    }
+
+    public function usesDefaultCommissionRate(): bool
+    {
+        return $this->commission_rate === null;
     }
 
     public function promoMaterials(): HasMany

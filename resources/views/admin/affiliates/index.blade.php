@@ -55,7 +55,7 @@
                 <tbody>
                     @forelse ($affiliates as $affiliate)
                         @php
-                            $conversion = $affiliate->referral_clicks_count ? $affiliate->sales_count / $affiliate->referral_clicks_count * 100 : 0;
+                            $conversion = \App\Services\Report\AffiliatePerformance::conversionRate((int) $affiliate->sales_count, (int) $affiliate->referral_clicks_count);
                             $balance = (int) $affiliate->earned - (int) $affiliate->withdrawn;
                         @endphp
                         <tr @class(['opacity-60' => ! $affiliate->is_active])>
@@ -65,11 +65,11 @@
                             </td>
                             <td class="tabular whitespace-nowrap">
                                 <span class="block font-semibold text-slate-800">{{ number_format($affiliate->referral_clicks_count, 0, ',', '.') }} klik</span>
-                                <span class="block text-[13px] text-slate-400">{{ $affiliate->referral_links_count }} link produk</span>
+                                <span class="block text-[13px] text-slate-400">{{ $affiliate->referral_links_count }} link referral</span>
                             </td>
                             <td class="tabular">
                                 <span class="block font-semibold text-slate-800">{{ $affiliate->sales_count }} terjual</span>
-                                <span class="block text-[13px] text-slate-400">{{ rupiah($affiliate->revenue) }} &bull; konversi {{ number_format($conversion, 1, ',', '.') }}%</span>
+                                <span class="block text-[13px] text-slate-400">{{ rupiah($affiliate->revenue) }} &bull; konversi {{ number_format($conversion, 2, ',', '.') }}%</span>
                             </td>
                             <td class="tabular whitespace-nowrap">
                                 <span class="block font-bold text-emerald-600">{{ rupiah($affiliate->earned) }}</span>

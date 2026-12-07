@@ -4,6 +4,7 @@ use App\Http\Controllers\Admin\AffiliateController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\OrderController;
 use App\Http\Controllers\Admin\PaymentAccountController;
+use App\Http\Controllers\Admin\PerformanceController;
 use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\PromoMaterialController;
 use App\Http\Controllers\Admin\ReportController;
@@ -18,11 +19,15 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', DashboardController::class)->name('dashboard');
 
+// Performa afiliasi: klik, pembelian, conversion, komisi (T10)
+Route::get('/performance', PerformanceController::class)->name('performance.index');
+
 // Verifikasi pembayaran
 Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
 Route::get('/orders/{order}/proof', [OrderController::class, 'proof'])->name('orders.proof');
 Route::post('/orders/{order}/approve', [OrderController::class, 'approve'])->name('orders.approve');
 Route::post('/orders/{order}/reject', [OrderController::class, 'reject'])->name('orders.reject');
+Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
 
 // Produk & komisi
 Route::get('/products', [ProductController::class, 'index'])->name('products.index');

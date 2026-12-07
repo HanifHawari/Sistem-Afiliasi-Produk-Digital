@@ -1,5 +1,5 @@
 @php
-    $conversion = $affiliate->referral_clicks_count ? $affiliate->sales_count / $affiliate->referral_clicks_count * 100 : 0;
+    $conversion = \App\Services\Report\AffiliatePerformance::conversionRate((int) $affiliate->sales_count, (int) $affiliate->referral_clicks_count);
     $balance = (int) $affiliate->earned - (int) $affiliate->withdrawn;
     $profile = $affiliate->affiliateProfile;
 @endphp
@@ -26,9 +26,9 @@
 
     {{-- Statistik --}}
     <x-stat-grid>
-        <x-stat-card label="Total Klik Link" :value="number_format($affiliate->referral_clicks_count, 0, ',', '.')" :caption="$affiliate->referral_links_count.' link produk dibuat'" />
+        <x-stat-card label="Total Klik Link" :value="number_format($affiliate->referral_clicks_count, 0, ',', '.')" :caption="$affiliate->referral_links_count.' link referral dibuat'" />
         <x-stat-card label="Penjualan" :value="$affiliate->sales_count.' order'" :caption="'Omzet '.rupiah($affiliate->revenue)">
-            <span>Konversi {{ number_format($conversion, 1, ',', '.') }}%</span>
+            <span>Konversi {{ number_format($conversion, 2, ',', '.') }}%</span>
         </x-stat-card>
         <x-stat-card label="Total Komisi" :value="rupiah($affiliate->earned)" :caption="'Sudah ditransfer '.rupiah($affiliate->paid_out)" />
         <x-stat-card label="Saldo Belum Dicairkan" :value="rupiah($balance)" caption="Komisi dikurangi pengajuan pencairan" />
@@ -59,12 +59,13 @@
                             @forelse ($links as $link)
                                 <tr>
                                     <td>
-                                        <span class="block font-medium text-slate-800">{{ $link->product->name }}</span>
+                                        {{-- Tautan umum tidak terikat produk (product_id kosong). --}}
+                                        <span class="block font-medium text-slate-800">{{ $link->product?->name ?? 'Tautan umum (semua produk)' }}</span>
                                         <span class="pill-blue mt-1.5">ref: {{ $link->code }}</span>
                                     </td>
                                     <td class="whitespace-nowrap">{{ number_format($link->clicks_count, 0, ',', '.') }}</td>
                                     <td class="whitespace-nowrap">{{ $link->sales_count }}</td>
-                                    <td class="whitespace-nowrap">{{ $link->clicks_count ? number_format($link->sales_count / $link->clicks_count * 100, 1, ',', '.') : '0' }}%</td>
+                                    <td class="whitespace-nowrap">{{ number_format(\App\Services\Report\AffiliatePerformance::conversionRate((int) $link->sales_count, (int) $link->clicks_count), 2, ',', '.') }}%</td>
                                     <td class="whitespace-nowrap font-bold text-slate-900">{{ rupiah($link->revenue) }}</td>
                                 </tr>
                             @empty
@@ -104,7 +105,7 @@
                                     </td>
                                     <td class="whitespace-nowrap text-slate-500">{{ $commission->created_at->translatedFormat('d M Y, H:i') }}</td>
                                     <td class="tabular whitespace-nowrap">
-                                        <span class="block font-bold text-emerald-600">{{ rupiah($commission->amount) }}</span>
+                                        <span @class(['block font-bold', 'text-emerald-600' => $commission->status !== \App\Enums\CommissionStatus::Cancelled, 'text-slate-400 line-through' => $commission->status === \App\Enums\CommissionStatus::Cancelled])>{{ rupiah($commission->amount) }}</span>
                                         <span class="block text-[13px] text-slate-400">{{ (float) $commission->rate }}% dari {{ rupiah($commission->order->amount) }}</span>
                                     </td>
                                     <td><x-badge :tone="$commission->status->tone()">{{ $commission->status->label() }}</x-badge></td>

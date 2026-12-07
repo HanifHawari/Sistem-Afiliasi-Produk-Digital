@@ -96,13 +96,13 @@
                                     </td>
                                     <td class="tabular whitespace-nowrap font-bold text-slate-900">{{ rupiah($product->price) }}</td>
                                     <td class="whitespace-nowrap">
-                                        <span class="pill-green">Afiliasi {{ (float) $product->commission_rate }}%</span>
+                                        <span class="pill-green">Afiliasi {{ (float) $product->effectiveCommissionRate() }}%@if ($product->usesDefaultCommissionRate()) <span class="font-normal">(default)</span>@endif</span>
                                         <span class="tabular mt-1.5 block text-[13px] text-emerald-600">{{ rupiah($product->commissionAmount()) }} / unit</span>
                                     </td>
                                     <td class="text-right">
                                         <div class="ml-auto flex max-w-[12.5rem] flex-wrap items-center justify-end gap-2">
                                             <button type="button" class="btn-soft"
-                                                    @click="edit(@js($product->only(['id', 'name', 'category', 'price', 'description', 'is_active']) + ['commission_rate' => (float) $product->commission_rate, 'has_file' => (bool) $product->file_path, 'thumbnail_url' => $product->thumbnail ? asset('storage/'.$product->thumbnail) : null]))">Edit</button>
+                                                    @click="edit(@js($product->only(['id', 'name', 'category', 'price', 'description', 'is_active']) + ['commission_rate' => (float) $product->effectiveCommissionRate(), 'has_file' => (bool) $product->file_path, 'thumbnail_url' => $product->thumbnail ? asset('storage/'.$product->thumbnail) : null]))">Edit</button>
                                             <a href="{{ route('admin.products.promo-materials.index', $product->id) }}" class="btn-outline btn-sm">Promosi{{ $product->promo_materials_count ? ' ('.$product->promo_materials_count.')' : '' }}</a>
                                             <form method="POST" action="{{ route('admin.products.toggle', $product->id) }}">
                                                 @csrf @method('PATCH')

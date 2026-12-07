@@ -123,7 +123,7 @@
                                 <div class="absolute right-3 top-3">
                                     <span class="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm backdrop-blur-sm">
                                         <span class="material-symbols-outlined text-[13px]">percent</span>
-                                        Komisi {{ (float) $product->commission_rate }}%
+                                        Komisi {{ (float) $product->effectiveCommissionRate() }}%
                                     </span>
                                 </div>
                             </div>

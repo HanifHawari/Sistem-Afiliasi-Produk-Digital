@@ -36,7 +36,7 @@ class PaymentAccountController extends Controller
             'paid_month' => (int) PaymentAccount::query()
                 ->join('orders', 'orders.payment_account_id', '=', 'payment_accounts.id')
                 ->where('orders.status', OrderStatus::Paid)
-                ->where('orders.verified_at', '>=', now()->startOfMonth())
+                ->where('orders.paid_at', '>=', now()->startOfMonth())
                 ->sum('orders.amount'),
         ];
 
