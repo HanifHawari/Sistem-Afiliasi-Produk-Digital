@@ -34,7 +34,7 @@
                 <x-stat-card
                     label="Total Link"
                     :value="number_format($summary['total_links'], 0, ',', '.')"
-                    caption="Referral link aktif yang Anda miliki"
+                    caption="Semua link Anda, termasuk tautan umum"
                 >
                     <span class="material-symbols-outlined text-[18px]">link</span>
                     <span>Semua kampanye</span>

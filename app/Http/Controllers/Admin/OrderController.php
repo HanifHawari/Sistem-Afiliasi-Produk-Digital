@@ -7,9 +7,10 @@ use App\Enums\OrderStatus;
 use App\Exceptions\InvalidOrderTransition;
 use App\Http\Controllers\Admin\Concerns\ServesProofFiles;
 use App\Http\Controllers\Controller;
-use App\Models\Commission;
 use App\Models\Order;
 use App\Services\Order\OrderStatusService;
+use App\Services\Report\AffiliatePerformance;
+use App\Services\Report\ReportPeriod;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -25,7 +26,7 @@ class OrderController extends Controller
 
     private const RELATIONS = ['customer', 'product', 'referralLink.affiliate', 'paymentAccount', 'commission', 'verifier'];
 
-    public function index(Request $request): View
+    public function index(Request $request, AffiliatePerformance $performance): View
     {
         // Nilai filter yang tidak valid diabaikan (tidak redirect, supaya tidak berputar-putar)
         $status = $request->query('status');
@@ -64,8 +65,7 @@ class OrderController extends Controller
             'volume_today' => (int) Order::where('status', OrderStatus::Paid)->whereDate('paid_at', today())->sum('amount'),
             'waiting_count' => $counts[OrderStatus::WaitingVerification->value] ?? 0,
             'waiting_oldest' => Order::where('status', OrderStatus::WaitingVerification)->oldest()->value('created_at'),
-            'commission_month' => (int) Commission::where('status', CommissionStatus::Approved)
-                ->where('created_at', '>=', now()->startOfMonth())->sum('amount'),
+            'commission_month' => $performance->activeCommission(ReportPeriod::monthToDate()),
             'paid_count' => $counts[OrderStatus::Paid->value] ?? 0,
         ];
 

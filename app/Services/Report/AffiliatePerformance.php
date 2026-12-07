@@ -45,6 +45,15 @@ class AffiliatePerformance
     }
 
     /**
+     * Komisi aktif seluruh afiliator pada rentang, dengan acuan yang sama seperti kolom Komisi Aktif
+     * rekap (tanggal bayar order), agar kartu ringkasan di halaman lain tidak berbeda (temuan T12-1).
+     */
+    public function activeCommission(ReportPeriod $period): int
+    {
+        return (int) $this->commissions($period)->selectRaw($this->commissionColumns())->first()->active;
+    }
+
+    /**
      * Semua afiliator (termasuk yang tidak aktif dan yang belum ada aktivitas), urut komisi aktif terbesar.
      *
      * @return Collection<int, Row&array{affiliate: User}>

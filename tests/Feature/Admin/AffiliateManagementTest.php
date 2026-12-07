@@ -56,7 +56,7 @@ class AffiliateManagementTest extends TestCase
             ->assertSee('Budi Uji')
             ->assertSee('4 klik')
             ->assertSee('1 terjual')
-            ->assertSee('konversi 25,0%')
+            ->assertSee('konversi 25,00%') // 2 desimal seperti halaman lain (T12-2)
             ->assertSee('Saldo Rp'."\u{00A0}".'25.000', false);
     }
 

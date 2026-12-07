@@ -26,9 +26,9 @@
 
     {{-- Statistik --}}
     <x-stat-grid>
-        <x-stat-card label="Total Klik Link" :value="number_format($affiliate->referral_clicks_count, 0, ',', '.')" :caption="$affiliate->referral_links_count.' link produk dibuat'" />
+        <x-stat-card label="Total Klik Link" :value="number_format($affiliate->referral_clicks_count, 0, ',', '.')" :caption="$affiliate->referral_links_count.' link referral dibuat'" />
         <x-stat-card label="Penjualan" :value="$affiliate->sales_count.' order'" :caption="'Omzet '.rupiah($affiliate->revenue)">
-            <span>Konversi {{ number_format($conversion, 1, ',', '.') }}%</span>
+            <span>Konversi {{ number_format($conversion, 2, ',', '.') }}%</span>
         </x-stat-card>
         <x-stat-card label="Total Komisi" :value="rupiah($affiliate->earned)" :caption="'Sudah ditransfer '.rupiah($affiliate->paid_out)" />
         <x-stat-card label="Saldo Belum Dicairkan" :value="rupiah($balance)" caption="Komisi dikurangi pengajuan pencairan" />
@@ -65,7 +65,7 @@
                                     </td>
                                     <td class="whitespace-nowrap">{{ number_format($link->clicks_count, 0, ',', '.') }}</td>
                                     <td class="whitespace-nowrap">{{ $link->sales_count }}</td>
-                                    <td class="whitespace-nowrap">{{ number_format(\App\Services\Report\AffiliatePerformance::conversionRate((int) $link->sales_count, (int) $link->clicks_count), 1, ',', '.') }}%</td>
+                                    <td class="whitespace-nowrap">{{ number_format(\App\Services\Report\AffiliatePerformance::conversionRate((int) $link->sales_count, (int) $link->clicks_count), 2, ',', '.') }}%</td>
                                     <td class="whitespace-nowrap font-bold text-slate-900">{{ rupiah($link->revenue) }}</td>
                                 </tr>
                             @empty

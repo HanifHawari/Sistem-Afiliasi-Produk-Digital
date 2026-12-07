@@ -143,13 +143,13 @@ Jalur data yang berbeda hanya bisa memberi angka sama bila datanya konsisten. Ha
 
 ### 1.5 Ketidaksesuaian yang ditemukan
 
-Tidak ada selisih angka (908 dari 908 cocok). Ditemukan tiga ketidaksesuaian **definisi/tampilan** yang belum menimbulkan selisih pada data sekarang, tetapi bisa membingungkan atau berbeda di kondisi tertentu. Diperbaiki di T14.
+Tidak ada selisih angka (908 dari 908 cocok). Ditemukan tiga ketidaksesuaian **definisi/tampilan** yang belum menimbulkan selisih pada data sekarang, tetapi bisa membingungkan atau berbeda di kondisi tertentu. Ketiganya **sudah diperbaiki di T14** (status di kolom terakhir; test regresi `tests/Feature/DashboardFindingsRegressionTest.php`, terbukti gagal 3/3 sebelum perbaikan dan lulus 3/3 sesudahnya).
 
-| Kode | Temuan | Dampak | Rencana |
-|---|---|---|---|
-| T12-1 | Kartu "Komisi Terkredit Bulan Ini" di Dashboard admin memakai `commissions.created_at`, sedangkan semua rekap lain memakai tanggal bayar order (`orders.paid_at`). Di `afiliasi_db` 1 dari 19 komisi tercatat 1 detik setelah `paid_at`; belum ada yang berbeda bulan. | Order yang dibayar 23:59:59 di akhir bulan bisa tercatat komisinya di bulan berikutnya, sehingga kartu ini berbeda dengan halaman Performa untuk bulan yang sama. | Samakan acuan ke `orders.paid_at`. |
-| T12-2 | Conversion di daftar dan detail Afiliator admin ditampilkan 1 desimal ("33,3%"), sedangkan di Performa, dashboard afiliator, dan Link & Kampanye 2 desimal ("33,33%"). Rumusnya sudah sama (K6). | Angka untuk afiliator yang sama terlihat berbeda di dua halaman. | Tampilkan 2 desimal di semua halaman. |
-| T12-3 | Kartu "Total Link" di Link & Kampanye berketerangan "Referral link aktif" tetapi menghitung semua tautan, termasuk yang nonaktif; daftar Afiliator admin menulis "N link produk" padahal tautan umum (tanpa produk) ikut dihitung. Saat ini semua tautan aktif sehingga angkanya sama. | Label tidak sesuai isi bila ada tautan nonaktif atau tautan umum. | Sesuaikan label dengan yang dihitung. |
+| Kode | Temuan | Dampak | Rencana | Status (T14) |
+|---|---|---|---|---|
+| T12-1 | Kartu "Komisi Terkredit Bulan Ini" di Dashboard admin memakai `commissions.created_at`, sedangkan semua rekap lain memakai tanggal bayar order (`orders.paid_at`). Di `afiliasi_db` 1 dari 19 komisi tercatat 1 detik setelah `paid_at`; belum ada yang berbeda bulan. | Order yang dibayar 23:59:59 di akhir bulan bisa tercatat komisinya di bulan berikutnya, sehingga kartu ini berbeda dengan halaman Performa untuk bulan yang sama. | Samakan acuan ke `orders.paid_at`. | Diperbaiki: kartu di Dashboard dan Pembayaran Masuk memakai `AffiliatePerformance::activeCommission(ReportPeriod::monthToDate())`, angkanya sama dengan Komisi Aktif di Performa Afiliasi untuk tanggal 1 s.d. hari ini |
+| T12-2 | Conversion di daftar dan detail Afiliator admin ditampilkan 1 desimal ("33,3%"), sedangkan di Performa, dashboard afiliator, dan Link & Kampanye 2 desimal ("33,33%"). Rumusnya sudah sama (K6). | Angka untuk afiliator yang sama terlihat berbeda di dua halaman. | Tampilkan 2 desimal di semua halaman. | Diperbaiki: daftar dan detail Afiliator (termasuk tabel tautan) 2 desimal |
+| T12-3 | Kartu "Total Link" di Link & Kampanye berketerangan "Referral link aktif" tetapi menghitung semua tautan, termasuk yang nonaktif; daftar Afiliator admin menulis "N link produk" padahal tautan umum (tanpa produk) ikut dihitung. Saat ini semua tautan aktif sehingga angkanya sama. | Label tidak sesuai isi bila ada tautan nonaktif atau tautan umum. | Sesuaikan label dengan yang dihitung. | Diperbaiki: "Semua link Anda, termasuk tautan umum", "N link referral", "N link referral dibuat" |
 
 ## 2. Validasi akurasi komisi dan rekap dengan dataset uji (T13)
 

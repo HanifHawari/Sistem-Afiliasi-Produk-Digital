@@ -57,6 +57,14 @@ final class ReportPeriod
         return new self(CarbonImmutable::parse($start)->startOfDay(), CarbonImmutable::parse($end)->endOfDay(), 'custom');
     }
 
+    /** Tanggal 1 bulan berjalan s.d. akhir hari ini, untuk kartu "bulan ini". */
+    public static function monthToDate(): self
+    {
+        $today = CarbonImmutable::today();
+
+        return new self($today->startOfMonth(), $today->endOfDay(), 'custom');
+    }
+
     /** Periode sebelumnya dengan panjang yang sama, untuk pembanding. */
     public function previous(): self
     {
